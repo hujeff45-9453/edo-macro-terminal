@@ -1,0 +1,2048 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#030308" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="市場指標" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<title>市場指標 // MACRO TERMINAL</title>
+<style>
+  :root {
+    --bg-obsidian: #030308;
+    --bg-panel: rgba(8, 10, 18, 0.80);
+    --bg-panel-hover: rgba(14, 18, 32, 0.94);
+    --border-dim: rgba(255, 255, 255, 0.08);
+    --neon-cyan: #00f5ff;
+    --neon-pink: #ff2a85;
+    --neon-sakura: #ff77b7;
+    --neon-crimson: #ff2244;
+    --neon-gold: #ffb800;
+    --neon-jade: #00ff9d;
+    --neon-violet: #b366ff;
+    --text-main: #eef3ff;
+    --text-dim: #8b95b5;
+    --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
+    --font-jp: 'Noto Serif TC', 'Noto Serif JP', 'PMingLiU', 'Yu Mincho', serif;
+    --font-ui: 'Microsoft JhengHei UI', 'Segoe UI', system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    min-height: 100vh;
+    background: var(--bg-obsidian);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    overflow-x: hidden;
+    user-select: none;
+  }
+
+  /* Subtle Japanese Seigaiha wave texture */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    opacity: 0.06;
+    pointer-events: none;
+    background-image:
+      radial-gradient(circle at 50% 100%, transparent 18px, rgba(0,245,255,0.28) 19px, transparent 20px),
+      radial-gradient(circle at 50% 100%, transparent 28px, rgba(255,42,133,0.25) 29px, transparent 30px),
+      radial-gradient(circle at 0% 50%, transparent 18px, rgba(0,245,255,0.22) 19px, transparent 20px),
+      radial-gradient(circle at 100% 50%, transparent 18px, rgba(0,245,255,0.22) 19px, transparent 20px);
+    background-size: 64px 32px;
+  }
+
+  /* Atmospheric Neon Backdrop */
+  #edo-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  #edo-backdrop svg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.56;
+  }
+
+  /* Slow-Drifting Pink Breathing-Light Sakura Canvas */
+  #sakura-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  /* Main App Container */
+  .terminal-shell {
+    position: relative;
+    z-index: 5;
+    max-width: 1540px;
+    margin: 0 auto;
+    padding: 8px 18px 28px;
+  }
+
+  .up { color: var(--neon-jade); text-shadow: 0 0 8px rgba(0, 255, 157, 0.55); }
+  .down { color: var(--neon-crimson); text-shadow: 0 0 8px rgba(255, 34, 68, 0.65); }
+  .flat { color: var(--text-dim); }
+
+  /* Header Bar */
+  .header-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 0 10px;
+  }
+  .brand-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .kamon-badge {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 184, 0, 0.85);
+    background: radial-gradient(circle, rgba(255, 34, 68, 0.24), rgba(5, 5, 12, 0.94));
+    box-shadow: 0 0 20px rgba(255, 184, 0, 0.45), 0 0 10px rgba(255, 34, 68, 0.55), inset 0 0 12px rgba(255, 184, 0, 0.22);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-family: var(--font-jp);
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 6px;
+    color: #fff;
+    text-shadow: 0 0 14px rgba(255, 42, 133, 0.8), 0 0 28px rgba(0, 245, 255, 0.45);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    line-height: 1;
+  }
+  .brand-title .sub-en {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 2.5px;
+    color: var(--neon-cyan);
+    border: 1px solid rgba(0, 245, 255, 0.45);
+    padding: 3px 9px;
+    border-radius: 3px;
+    text-shadow: 0 0 8px rgba(0, 245, 255, 0.7);
+  }
+
+  .controls-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: rgba(10, 12, 22, 0.85);
+    border: 1px solid rgba(0, 245, 255, 0.28);
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #d6e4ff;
+  }
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--neon-jade);
+    box-shadow: 0 0 10px var(--neon-jade), 0 0 18px var(--neon-jade);
+    animation: pulseDot 1.8s infinite;
+  }
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.8); }
+  }
+
+  .neon-btn {
+    background: linear-gradient(135deg, rgba(255,42,133,0.18), rgba(0,245,255,0.14));
+    border: 1px solid rgba(0, 245, 255, 0.55);
+    color: #fff;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 0.6px;
+    transition: all 0.2s ease;
+    box-shadow: 0 0 12px rgba(0, 245, 255, 0.2);
+  }
+  .neon-btn:hover {
+    background: linear-gradient(135deg, rgba(255,42,133,0.34), rgba(0,245,255,0.28));
+    box-shadow: 0 0 18px rgba(0, 245, 255, 0.55), 0 0 8px rgba(255, 42, 133, 0.45);
+    transform: translateY(-1px);
+  }
+  .neon-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+  .neon-btn.ghost {
+    background: rgba(16, 10, 24, 0.82);
+    border-color: rgba(255, 119, 183, 0.55);
+    color: var(--neon-sakura);
+    box-shadow: 0 0 12px rgba(255, 119, 183, 0.22);
+  }
+
+  /* Katana Horizontal Divider Banner (真單刃圓弧切先・日本武士刀) */
+  .katana-divider {
+    position: relative;
+    width: 100%;
+    height: 32px;
+    margin: 2px 0 14px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+  }
+  .katana-divider svg {
+    width: 100%;
+    height: 30px;
+    display: block;
+    filter: drop-shadow(0 0 8px rgba(0, 245, 255, 0.55));
+  }
+  .katana-sheen {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 160px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), rgba(0, 245, 255, 0.45), transparent);
+    transform: skewX(-28deg);
+    animation: bladeGlint 6.5s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes bladeGlint {
+    0% { left: -20%; opacity: 0; }
+    12% { opacity: 0.85; }
+    38% { left: 110%; opacity: 0; }
+    100% { left: 110%; opacity: 0; }
+  }
+
+  /* Macro Spread Strip (5 KPIs) */
+  .spread-strip {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 11px;
+    margin-bottom: 16px;
+  }
+  .spread-box {
+    position: relative;
+    background: var(--bg-panel);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border-dim);
+    border-left: 3px solid var(--neon-cyan);
+    border-radius: 8px;
+    padding: 9px 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .spread-box.pink { border-left-color: var(--neon-pink); }
+  .spread-box.gold { border-left-color: var(--neon-gold); }
+  .spread-box.jade { border-left-color: var(--neon-jade); }
+  .spread-box.violet { border-left-color: var(--neon-violet); }
+  .spread-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.4px;
+  }
+  .spread-sub {
+    font-size: 10.5px;
+    margin-top: 2px;
+  }
+  .spread-val {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 800;
+    color: #fff;
+    text-shadow: 0 0 12px rgba(0, 245, 255, 0.65);
+    white-space: nowrap;
+  }
+
+  /* Watchlist Header + Quick Compare Triggers */
+  .section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .section-heading h2 {
+    font-family: var(--font-jp);
+    font-size: 15px;
+    letter-spacing: 3px;
+    color: var(--neon-gold);
+    text-shadow: 0 0 10px rgba(255, 184, 0, 0.55);
+  }
+  .compare-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .compare-bar .hint {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-right: 6px;
+  }
+
+  .tab-btn {
+    background: rgba(15, 18, 32, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #c3cee8;
+    padding: 5px 11px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all 0.18s;
+  }
+  .tab-btn:hover {
+    color: #fff;
+    border-color: rgba(0, 245, 255, 0.65);
+    box-shadow: 0 0 10px rgba(0, 245, 255, 0.25);
+  }
+  .tab-btn.active {
+    background: rgba(0, 245, 255, 0.16);
+    border-color: var(--neon-cyan);
+    color: var(--neon-cyan);
+    box-shadow: 0 0 10px rgba(0, 245, 255, 0.35);
+  }
+  .tab-btn.compare.active {
+    background: rgba(255, 42, 133, 0.18);
+    border-color: var(--neon-pink);
+    color: var(--neon-pink);
+    box-shadow: 0 0 10px rgba(255, 42, 133, 0.4);
+  }
+
+  /* Uniform 11-Window Equal-Size Grid */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 196px;
+    gap: 14px;
+  }
+
+  .metric-card {
+    position: relative;
+    height: 100%;
+    background: var(--bg-panel);
+    backdrop-filter: blur(11px);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 10px;
+    padding: 13px 15px 11px;
+    cursor: pointer;
+    transition: all 0.22s ease;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .metric-card::before, .metric-card::after {
+    content: "";
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    opacity: 0.65;
+  }
+  .metric-card::before {
+    top: 0; left: 0;
+    border-top: 1.5px solid var(--card-color, var(--neon-cyan));
+    border-left: 1.5px solid var(--card-color, var(--neon-cyan));
+  }
+  .metric-card::after {
+    bottom: 0; right: 0;
+    border-bottom: 1.5px solid var(--card-color, var(--neon-cyan));
+    border-right: 1.5px solid var(--card-color, var(--neon-cyan));
+  }
+  .metric-card:hover {
+    background: var(--bg-panel-hover);
+    transform: translateY(-3px);
+    border-color: var(--card-color, var(--neon-cyan));
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72), 0 0 18px color-mix(in srgb, var(--card-color, #00f5ff) 42%, transparent);
+  }
+  .metric-card .top-glow-line {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--card-color, var(--neon-cyan)), transparent);
+    opacity: 0.9;
+  }
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card-title-zh {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #f3f6ff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-title-en {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-dim);
+    letter-spacing: 0.6px;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-seal {
+    font-family: var(--font-jp);
+    font-size: 14px;
+    font-weight: 900;
+    width: 28px;
+    height: 28px;
+    border-radius: 5px;
+    border: 1px solid var(--card-color, var(--neon-cyan));
+    color: var(--card-color, var(--neon-cyan));
+    text-shadow: 0 0 8px var(--card-color, var(--neon-cyan));
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .card-mid {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 36px;
+  }
+  .card-val-wrap {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-val {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 800;
+    color: #ffffff;
+    text-shadow: 0 0 14px var(--card-color, var(--neon-cyan));
+    letter-spacing: -0.4px;
+  }
+  .card-val.compact {
+    font-size: 19px;
+    letter-spacing: -0.6px;
+  }
+  .card-unit {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-left: 3px;
+  }
+  .card-delta {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-align: right;
+    flex-shrink: 0;
+  }
+  .sparkline-canvas {
+    width: 100%;
+    height: 54px;
+    display: block;
+  }
+  .card-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-dim);
+    gap: 8px;
+  }
+  .card-foot span:first-child {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-foot span:last-child { flex-shrink: 0; }
+
+  /* Expanded Stock Window Modal (點擊任一視窗後放大彈出) */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(2, 3, 9, 0.80);
+    backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    animation: fadeIn 0.18s ease-out;
+  }
+  .modal-backdrop.open {
+    display: flex;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .modal-shell {
+    position: relative;
+    width: min(1320px, 96vw);
+    max-height: 92vh;
+    overflow-y: auto;
+    background: rgba(7, 9, 18, 0.96);
+    border: 1px solid rgba(0, 245, 255, 0.42);
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: 0 0 48px rgba(0, 245, 255, 0.18), 0 0 24px rgba(255, 42, 133, 0.18);
+    animation: zoomIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes zoomIn {
+    from { transform: scale(0.95); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  .modal-shell::before, .modal-shell::after {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    pointer-events: none;
+  }
+  .modal-shell::before {
+    top: 0; left: 0;
+    border-top: 2px solid var(--neon-pink);
+    border-left: 2px solid var(--neon-pink);
+  }
+  .modal-shell::after {
+    bottom: 0; right: 0;
+    border-bottom: 2px solid var(--neon-cyan);
+    border-right: 2px solid var(--neon-cyan);
+  }
+
+  .modal-top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .chart-title-block {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .chart-kanji {
+    font-family: var(--font-jp);
+    font-size: 20px;
+    font-weight: 900;
+    color: var(--neon-pink);
+    text-shadow: 0 0 12px var(--neon-pink);
+    border: 1px solid rgba(255, 42, 133, 0.55);
+    padding: 1px 8px;
+    border-radius: 4px;
+  }
+  .chart-name {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+  }
+  .chart-symbol {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--neon-cyan);
+  }
+
+  .close-btn {
+    background: rgba(255, 34, 68, 0.16);
+    border: 1px solid rgba(255, 34, 68, 0.65);
+    color: #fff;
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s;
+    display: grid;
+    place-items: center;
+  }
+  .close-btn:hover {
+    background: rgba(255, 34, 68, 0.4);
+    box-shadow: 0 0 14px rgba(255, 34, 68, 0.65);
+  }
+
+  .modal-body-grid {
+    display: grid;
+    grid-template-columns: 1fr 330px;
+    gap: 16px;
+  }
+
+  .tab-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .master-canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: 390px;
+    background: rgba(4, 6, 12, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+  }
+  #master-chart {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+  #chart-tooltip {
+    position: absolute;
+    display: none;
+    pointer-events: none;
+    background: rgba(4, 6, 14, 0.95);
+    border: 1px solid var(--neon-cyan);
+    box-shadow: 0 0 16px rgba(0, 245, 255, 0.4);
+    border-radius: 6px;
+    padding: 8px 11px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    z-index: 20;
+    min-width: 165px;
+  }
+
+  /* Inspector inside Modal */
+  .inspector-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(10, 13, 24, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .inspector-big-val {
+    font-family: var(--font-mono);
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.5px;
+    margin: 6px 0;
+  }
+  .inspector-sub {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--neon-gold);
+    margin-bottom: 6px;
+  }
+  .inspector-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .stat-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 10px 0;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+  }
+  .stat-row span:first-child { color: var(--text-dim); }
+  .stat-row span:last-child { font-family: var(--font-mono); font-weight: 600; color: #eef3ff; }
+
+  .range-bar-wrap { margin-top: 4px; }
+  .range-bar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+  .range-track {
+    height: 6px;
+    background: rgba(255, 255, 255, 0.09);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .range-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-pink));
+    box-shadow: 0 0 10px var(--neon-pink);
+  }
+  .edo-note {
+    font-size: 12px;
+    line-height: 1.55;
+    color: #b4c0dc;
+    background: rgba(255, 42, 133, 0.07);
+    border-left: 2px solid var(--neon-pink);
+    padding: 8px 10px;
+    border-radius: 0 5px 5px 0;
+  }
+
+  .footer-bar {
+    margin-top: 18px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+  }
+
+  @media (max-width: 1260px) {
+    .cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .spread-strip { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 960px) {
+    .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .modal-body-grid { grid-template-columns: 1fr; }
+    .spread-strip { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 600px) {
+    .terminal-shell {
+      padding: calc(10px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
+    }
+    .brand-title { font-size: 22px; letter-spacing: 3px; }
+    .brand-title .sub-en { font-size: 9.5px; padding: 2px 6px; }
+    .kamon-badge { width: 44px; height: 44px; }
+    .header-controls { width: 100%; justify-content: space-between; }
+    .cards-grid { grid-template-columns: 1fr; gap: 11px; }
+    .spread-strip { grid-template-columns: repeat(2, 1fr); }
+    .modal-backdrop { padding: 8px; align-items: flex-start; overflow-y: auto; }
+    .modal-shell { max-height: none; margin: 6px 0 24px; padding: 14px; }
+    .master-canvas-wrap { height: 280px; touch-action: none; }
+    .chart-name { font-size: 16px; }
+    .section-heading { gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Neon Art Backdrop: Crimson Moon + Castle + Samurai + Single-Edged Curved Katana + Geisha -->
+<div id="edo-backdrop" aria-hidden="true">
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="moonGlow" cx="50%" cy="38%" r="36%">
+        <stop offset="0%" stop-color="#ff1e4d" stop-opacity="0.65"/>
+        <stop offset="45%" stop-color="#b8003a" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#030308" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="moonDisc" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#ff4d79"/>
+        <stop offset="55%" stop-color="#d40038"/>
+        <stop offset="100%" stop-color="#480018"/>
+      </linearGradient>
+      <linearGradient id="katanaBlade" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="35%" stop-color="#b8fcff"/>
+        <stop offset="70%" stop-color="#00f5ff"/>
+        <stop offset="100%" stop-color="#0055ff"/>
+      </linearGradient>
+      <linearGradient id="katanaCrimson" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ffe6f0"/>
+        <stop offset="40%" stop-color="#ff77b7"/>
+        <stop offset="100%" stop-color="#ff2244"/>
+      </linearGradient>
+      <linearGradient id="parasolGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ff4da6" stop-opacity="0.88"/>
+        <stop offset="55%" stop-color="#99004d" stop-opacity="0.62"/>
+        <stop offset="100%" stop-color="#ffb800" stop-opacity="0.5"/>
+      </linearGradient>
+      <filter id="neonBloom" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="5" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+      <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="12" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
+
+    <rect width="1600" height="900" fill="#030308"/>
+    <rect width="1600" height="900" fill="url(#moonGlow)"/>
+
+    <!-- Perspective Cyber Horizon Grid -->
+    <g stroke="#00f5ff" stroke-opacity="0.10" stroke-width="1">
+      <line x1="0" y1="680" x2="1600" y2="680"/>
+      <line x1="0" y1="715" x2="1600" y2="715"/>
+      <line x1="0" y1="760" x2="1600" y2="760"/>
+      <line x1="0" y1="818" x2="1600" y2="818"/>
+      <line x1="800" y1="660" x2="120" y2="900"/>
+      <line x1="800" y1="660" x2="450" y2="900"/>
+      <line x1="800" y1="660" x2="800" y2="900"/>
+      <line x1="800" y1="660" x2="1150" y2="900"/>
+      <line x1="800" y1="660" x2="1480" y2="900"/>
+    </g>
+
+    <!-- Crossed Giant Katana behind Moon (authentic single-edge curved kissaki tips) -->
+    <g opacity="0.48" filter="url(#neonBloom)">
+      <!-- Left-to-Right Katana: upper mune spine continues straight to tip; lower ha curves up into kissaki -->
+      <path d="M510,490 Q765,290 1098,120 Q1084,152 1048,176 Q760,318 522,502 Z" fill="url(#katanaBlade)"/>
+      <line x1="450" y1="538" x2="516" y2="496" stroke="#ff2a85" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="516" cy="496" rx="14" ry="7" transform="rotate(-35 516 496)" fill="#070914" stroke="#ffb800" stroke-width="2.5"/>
+      <!-- Right-to-Left Katana -->
+      <path d="M1090,490 Q835,290 502,120 Q516,152 552,176 Q840,318 1078,502 Z" fill="url(#katanaCrimson)"/>
+      <line x1="1150" y1="538" x2="1084" y2="496" stroke="#00f5ff" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="1084" cy="496" rx="14" ry="7" transform="rotate(35 1084 496)" fill="#070914" stroke="#ffb800" stroke-width="2.5"/>
+    </g>
+
+    <circle cx="800" cy="310" r="185" fill="url(#moonDisc)" opacity="0.62" filter="url(#softGlow)"/>
+    <circle cx="800" cy="310" r="188" fill="none" stroke="#ff4da6" stroke-width="1.6" stroke-opacity="0.6" filter="url(#neonBloom)"/>
+
+    <!-- Distant Mountain Silhouettes -->
+    <path d="M0 680 L210 535 L380 610 L620 495 L800 540 L1020 475 L1240 585 L1430 510 L1600 630 L1600 900 L0 900 Z"
+          fill="#060711" stroke="#ff2a85" stroke-opacity="0.16" stroke-width="1.2"/>
+
+    <!-- CENTER: Multi-Tiered Japanese Castle (Tenshukaku 天守閣) -->
+    <g transform="translate(800, 565)" filter="url(#neonBloom)">
+      <polygon points="-165,115 -125,35 125,35 165,115" fill="#070914" stroke="#00f5ff" stroke-opacity="0.45" stroke-width="1.6"/>
+      <line x1="-140" y1="65" x2="140" y2="65" stroke="#00f5ff" stroke-opacity="0.22" stroke-width="1"/>
+      <line x1="-152" y1="90" x2="152" y2="90" stroke="#00f5ff" stroke-opacity="0.18" stroke-width="1"/>
+      <rect x="-112" y="-12" width="224" height="47" fill="#090c1a" stroke="#00f5ff" stroke-opacity="0.4" stroke-width="1.2"/>
+      <path d="M-158,-8 Q-122,-18 -105,-34 L105,-34 Q122,-18 158,-8 Q112,-2 98,6 L-98,6 Q-112,-2 -158,-8 Z"
+            fill="#060812" stroke="#00f5ff" stroke-width="1.8"/>
+      <rect x="-86" y="-66" width="172" height="36" fill="#090c1a" stroke="#00f5ff" stroke-opacity="0.38" stroke-width="1.2"/>
+      <path d="M-130,-62 Q-98,-72 -82,-88 L82,-88 Q98,-72 130,-62 Q92,-56 78,-49 L-78,-49 Q-92,-56 -130,-62 Z"
+            fill="#060812" stroke="#ff2a85" stroke-width="1.8"/>
+      <rect x="-60" y="-118" width="120" height="33" fill="#090c1a" stroke="#00f5ff" stroke-opacity="0.4" stroke-width="1.2"/>
+      <path d="M-100,-114 Q-74,-125 -58,-140 L58,-140 Q74,-125 100,-114 Q68,-108 55,-101 L-55,-101 Q-68,-108 -100,-114 Z"
+            fill="#060812" stroke="#00f5ff" stroke-width="1.8"/>
+      <rect x="-36" y="-166" width="72" height="28" fill="#0a0e20" stroke="#ffb800" stroke-opacity="0.65" stroke-width="1.2"/>
+      <path d="M-74,-162 Q-46,-176 -26,-194 L26,-194 Q46,-176 74,-162 Q42,-156 32,-150 L-32,-150 Q-42,-156 -74,-162 Z"
+            fill="#060812" stroke="#ffb800" stroke-width="2"/>
+      <path d="M-24,-194 Q-32,-208 -20,-212 Q-18,-202 -18,-194" fill="none" stroke="#ffb800" stroke-width="2.2"/>
+      <path d="M24,-194 Q32,-208 20,-212 Q18,-202 18,-194" fill="none" stroke="#ffb800" stroke-width="2.2"/>
+      <g fill="#ffb800" opacity="0.88">
+        <rect x="-80" y="10" width="14" height="14" rx="1"/>
+        <rect x="-38" y="10" width="14" height="14" rx="1"/>
+        <rect x="24" y="10" width="14" height="14" rx="1"/>
+        <rect x="66" y="10" width="14" height="14" rx="1"/>
+        <rect x="-54" y="-44" width="12" height="12" rx="1"/>
+        <rect x="-6" y="-44" width="12" height="12" rx="1"/>
+        <rect x="42" y="-44" width="12" height="12" rx="1"/>
+        <rect x="-28" y="-96" width="10" height="11" rx="1"/>
+        <rect x="18" y="-96" width="10" height="11" rx="1"/>
+        <rect x="-8" y="-154" width="16" height="10" rx="1"/>
+      </g>
+    </g>
+
+    <!-- Torii Gate Silhouette -->
+    <g transform="translate(470, 615)" opacity="0.72" filter="url(#neonBloom)">
+      <path d="M-58,-48 Q0,-60 58,-48 L52,-38 Q0,-46 -52,-38 Z" fill="#0b050d" stroke="#ff2244" stroke-width="2"/>
+      <rect x="-44" y="-30" width="88" height="7" fill="#0b050d" stroke="#ff2244" stroke-width="1.5"/>
+      <rect x="-34" y="-42" width="9" height="112" fill="#0b050d" stroke="#ff2244" stroke-width="1.5"/>
+      <rect x="25" y="-42" width="9" height="112" fill="#0b050d" stroke="#ff2244" stroke-width="1.5"/>
+      <rect x="-5" y="-44" width="10" height="18" fill="#ffb800"/>
+    </g>
+
+    <!-- LEFT FLANK: Cyberpunk Samurai (武士) with authentic curved-tip Katana -->
+    <g transform="translate(145, 430)" filter="url(#neonBloom)">
+      <path d="M-95,310 Q40,120 278,-105" fill="none" stroke="#00f5ff" stroke-width="2.4" stroke-opacity="0.4"/>
+      <!-- Single-edged curved Katana blade with smooth upward fukura tip -->
+      <path d="M-40,210 C45,115 152,20 276,-94 Q266,-64 242,-42 C142,46 54,128 -32,218 Z" fill="url(#katanaBlade)" opacity="0.98"/>
+      <!-- Secondary Wakizashi at Waist (curved tip) -->
+      <path d="M-108,248 L128,288 Q116,296 98,295 L-110,256 Z" fill="#070914" stroke="#ff2a85" stroke-width="1.6"/>
+      <!-- Katana Hilt & Golden Tsuba -->
+      <line x1="-86" y1="266" x2="-34" y2="212" stroke="#ff2a85" stroke-width="7.5" stroke-linecap="round"/>
+      <line x1="-76" y1="256" x2="-42" y2="220" stroke="#ffb800" stroke-width="2.2" stroke-dasharray="4 4"/>
+      <ellipse cx="-34" cy="212" rx="13" ry="6.5" transform="rotate(-45 -34 212)" fill="#070914" stroke="#ffb800" stroke-width="2.6"/>
+
+      <path d="M-135,470 C-125,355 -112,265 -92,195 C-118,175 -116,135 -82,112 L-38,94 L28,96 C62,115 84,148 92,188 L112,235 C86,255 72,272 78,315 L125,470 Z"
+            fill="#060812" stroke="#00f5ff" stroke-width="1.9" stroke-opacity="0.78"/>
+      <path d="M-92,195 C-138,245 -158,310 -155,390" fill="none" stroke="#ff2a85" stroke-width="1.6" stroke-opacity="0.65"/>
+      <path d="M-78,245 Q-15,232 58,248" fill="none" stroke="#ffb800" stroke-width="2" stroke-opacity="0.78"/>
+      <path d="M-84,272 Q-12,258 62,276" fill="none" stroke="#ff2a85" stroke-width="1.5" stroke-opacity="0.65"/>
+      <path d="M-118,162 C-108,125 -78,108 -52,112 L-48,172 C-78,180 -104,176 -118,162 Z" fill="#080c1c" stroke="#00f5ff" stroke-width="1.7"/>
+      <path d="M-110,142 Q-80,132 -52,135 M-113,154 Q-80,145 -50,148" fill="none" stroke="#ff2a85" stroke-width="1.2" stroke-opacity="0.75"/>
+      <path d="M92,162 C82,126 56,110 30,114 L26,170 C54,178 78,174 92,162 Z" fill="#080c1c" stroke="#ff2a85" stroke-width="1.7"/>
+      <path d="M-54,84 C-56,28 -36,4 -6,4 C26,4 44,28 42,84 L66,108 C30,114 -42,114 -76,108 Z"
+            fill="#060812" stroke="#00f5ff" stroke-width="2"/>
+      <path d="M-6,30 C-44,6 -68,-38 -56,-84 C-44,-44 -24,-16 -6,6 C12,-16 32,-44 44,-84 C56,-38 32,6 -6,30 Z"
+            fill="#ffb800" stroke="#fff0a8" stroke-width="1.4" opacity="0.95"/>
+      <circle cx="-6" cy="18" r="6" fill="#ff2244" stroke="#ffb800" stroke-width="1.5"/>
+      <path d="M-26,64 L-10,69" stroke="#ff2244" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M14,64 L-2,69" stroke="#ff2244" stroke-width="3.2" stroke-linecap="round"/>
+    </g>
+
+    <!-- RIGHT FLANK: Graceful Cyberpunk Geisha (藝妓) with Glowing Wagasa Parasol -->
+    <g transform="translate(1435, 430)" filter="url(#neonBloom)">
+      <g transform="translate(12, -55) rotate(16)">
+        <path d="M-158,30 C-95,-78 95,-78 158,30 C110,12 52,6 0,14 C-52,6 -110,12 -158,30 Z"
+              fill="url(#parasolGrad)" stroke="#ff4da6" stroke-width="2.2"/>
+        <g stroke="#ffb800" stroke-opacity="0.55" stroke-width="1.15">
+          <line x1="0" y1="-44" x2="-122" y2="20"/>
+          <line x1="0" y1="-44" x2="-78" y2="12"/>
+          <line x1="0" y1="-44" x2="-36" y2="10"/>
+          <line x1="0" y1="-44" x2="0" y2="14"/>
+          <line x1="0" y1="-44" x2="36" y2="10"/>
+          <line x1="0" y1="-44" x2="78" y2="12"/>
+          <line x1="0" y1="-44" x2="122" y2="20"/>
+        </g>
+        <circle cx="0" cy="-46" r="5" fill="#ffb800"/>
+        <line x1="0" y1="14" x2="-18" y2="235" stroke="#ffb800" stroke-width="2.8"/>
+      </g>
+      <path d="M-56,54 C-62,20 -38,-4 -8,-2 C22,0 38,24 30,56 C24,78 6,88 -16,86 C-42,84 -52,72 -56,54 Z"
+            fill="#070512" stroke="#ff4da6" stroke-width="1.8"/>
+      <ellipse cx="14" cy="14" rx="22" ry="17" fill="#070512" stroke="#ff4da6" stroke-width="1.8"/>
+      <line x1="-68" y1="12" x2="38" y2="-10" stroke="#ffb800" stroke-width="2.4"/>
+      <line x1="-58" y1="30" x2="44" y2="8" stroke="#00f5ff" stroke-width="1.8"/>
+      <circle cx="-46" cy="24" r="7" fill="#ff4da6"/>
+      <circle cx="-36" cy="36" r="4.5" fill="#ffb800"/>
+      <path d="M-46,31 L-52,58 M-42,32 L-45,54" stroke="#ff4da6" stroke-width="1.4" stroke-dasharray="3 3"/>
+      <path d="M-32,84 C-28,105 -34,116 -72,138 C-112,162 -134,232 -106,306 L-78,312 L-108,470 L98,470 L78,292 C108,238 96,162 52,132 C16,114 10,102 8,84 Z"
+            fill="#070614" stroke="#ff4da6" stroke-width="2" stroke-opacity="0.85"/>
+      <path d="M-38,118 L-10,178 L18,118" fill="none" stroke="#00f5ff" stroke-width="2.2"/>
+      <path d="M-30,120 L-10,164 L10,120" fill="none" stroke="#ff4da6" stroke-width="1.3"/>
+      <path d="M-64,226 Q-8,212 52,226 L60,282 Q-8,268 -72,282 Z"
+            fill="rgba(255, 184, 0, 0.16)" stroke="#ffb800" stroke-width="2"/>
+      <line x1="-68" y1="254" x2="56" y2="254" stroke="#00f5ff" stroke-width="1.8"/>
+      <circle cx="-6" cy="254" r="5" fill="#ff4da6" stroke="#ffb800" stroke-width="1.5"/>
+      <path d="M-104,242 C-85,260 -62,258 -48,240" fill="none" stroke="#00f5ff" stroke-width="1.4" stroke-opacity="0.7"/>
+      <path d="M-68,335 Q-8,308 52,345" fill="none" stroke="#ff4da6" stroke-width="1.5" stroke-opacity="0.65"/>
+      <path d="M-82,395 Q-5,368 62,405" fill="none" stroke="#00f5ff" stroke-width="1.5" stroke-opacity="0.55"/>
+    </g>
+
+    <g font-family="serif" font-weight="900" font-size="68" fill="#ffffff" fill-opacity="0.045">
+      <text x="48" y="210">武</text>
+      <text x="48" y="290">刀</text>
+      <text x="1505" y="210">藝</text>
+      <text x="1505" y="290">櫻</text>
+    </g>
+  </svg>
+</div>
+
+<!-- Slow-Drifting Pink Breathing-Light Sakura Canvas -->
+<canvas id="sakura-canvas"></canvas>
+
+<!-- Main Stock Terminal Shell -->
+<div class="terminal-shell">
+
+  <!-- Header Command Bar -->
+  <header class="header-bar">
+    <div class="brand-group">
+      <!-- 織田信長家紋：織田木瓜 (Oda Mokko 5-petal crest) -->
+      <div class="kamon-badge" title="織田木瓜紋 // 織田信長家紋">
+        <svg width="38" height="38" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="kamonGlow" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="1.6" result="b"/>
+              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <g transform="translate(50,50)" filter="url(#kamonGlow)">
+            <!-- 5 Outer Mokko Melon-Flower Lobes (五葉木瓜外瓣) -->
+            <g fill="rgba(255, 184, 0, 0.14)" stroke="#ffb800" stroke-width="2.6">
+              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(0)"/>
+              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(72)"/>
+              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(144)"/>
+              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(216)"/>
+              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(288)"/>
+            </g>
+            <!-- 5 Inner Contour Petals (內木瓜花瓣) -->
+            <g fill="none" stroke="#ff3366" stroke-width="1.8">
+              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(0)"/>
+              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(72)"/>
+              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(144)"/>
+              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(216)"/>
+              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(288)"/>
+            </g>
+            <!-- 5 Radiating Gaku Sepals between lobes (五萼) -->
+            <g fill="#ffb800">
+              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(36)"/>
+              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(108)"/>
+              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(180)"/>
+              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(252)"/>
+              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(324)"/>
+            </g>
+            <!-- Inner Ring (內圓) -->
+            <circle cx="0" cy="0" r="14.5" fill="#070510" stroke="#ffb800" stroke-width="2.2"/>
+            <!-- Center Karahana-bishi (中心四瓣唐花菱) -->
+            <g fill="#ff2a6d" stroke="#ffe599" stroke-width="0.9">
+              <path d="M0,-11 Q4.5,-5.5 0,0 Q-4.5,-5.5 0,-11 Z" transform="rotate(0)"/>
+              <path d="M0,-11 Q4.5,-5.5 0,0 Q-4.5,-5.5 0,-11 Z" transform="rotate(90)"/>
+              <path d="M0,-11 Q4.5,-5.5 0,0 Q-4.5,-5.5 0,-11 Z" transform="rotate(180)"/>
+              <path d="M0,-11 Q4.5,-5.5 0,0 Q-4.5,-5.5 0,-11 Z" transform="rotate(270)"/>
+            </g>
+            <circle cx="0" cy="0" r="2.6" fill="#ffd700"/>
+          </g>
+        </svg>
+      </div>
+      <div class="brand-title">
+        市場指標
+        <span class="sub-en">MACRO TERMINAL</span>
+      </div>
+    </div>
+
+    <div class="controls-group">
+      <div class="status-pill">
+        <span class="live-dot" id="live-dot"></span>
+        <span>最後更新: <strong id="last-updated">--</strong></span>
+      </div>
+      <div class="status-pill">
+        <span>下次自動更新: <strong id="countdown-clock" style="color:var(--neon-cyan)">12:00:00</strong></span>
+      </div>
+      <button class="neon-btn" id="btn-refresh" onclick="triggerRefresh()">⟳ 立即更新</button>
+      <button class="neon-btn ghost" id="btn-sakura" onclick="toggleSakura()">❀ 櫻花呼吸燈: 開</button>
+    </div>
+  </header>
+
+  <!-- Authentic Single-Edge Curved-Tip Japanese Katana Divider (單邊圓弧切先武士刀) -->
+  <div class="katana-divider" aria-hidden="true">
+    <svg viewBox="0 0 1500 30" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="bladeGradH" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#00f5ff"/>
+          <stop offset="45%" stop-color="#e8feff"/>
+          <stop offset="85%" stop-color="#00f5ff"/>
+          <stop offset="100%" stop-color="#ffffff"/>
+        </linearGradient>
+      </defs>
+      <!-- Tsuka (Wrapped Hilt) on Left -->
+      <rect x="0" y="10" width="215" height="10" rx="2" fill="#180814" stroke="#ff4da6" stroke-width="1.4"/>
+      <path d="M12,10 L24,20 L36,10 L48,20 L60,10 L72,20 L84,10 L96,20 L108,10 L120,20 L132,10 L144,20 L156,10 L168,20 L180,10 L192,20 L204,10"
+            fill="none" stroke="#ffb800" stroke-width="1.3" stroke-opacity="0.85"/>
+      <rect x="0" y="9" width="10" height="12" rx="1.5" fill="#ffb800"/>
+      <!-- Tsuba (Hand Guard) -->
+      <rect x="215" y="3" width="10" height="24" rx="3" fill="#ffb800" stroke="#fff3b0" stroke-width="1.2"/>
+      <!-- Habaki (Blade Collar) -->
+      <rect x="225" y="10" width="22" height="10" fill="#ff9e00" stroke="#ffe08a" stroke-width="0.8"/>
+      <!--
+        True Japanese Katana Silhouette:
+        - Upper spine (Mune 棟) curves gently upward and runs continuously to the razor Kissaki point (1496, 8)
+        - Lower cutting edge (Ha 刃) curves smoothly UPWARD in a single-sided arc (Fukura 膨れ) from (1425, 20) to meet the upper spine tip (1496, 8)
+      -->
+      <path d="M247,10 Q880,6 1496,8 C1482,15 1456,20 1418,20 Q880,19 247,20 Z"
+            fill="url(#bladeGradH)" fill-opacity="0.93" stroke="#00f5ff" stroke-width="1"/>
+      <!-- Shinogi Ridge Line & Yokote (橫手) diagonal separating Kissaki -->
+      <path d="M247,13.5 Q880,10.5 1420,12.5 L1426,20" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="0.9"/>
+      <!-- Wavy Hamon (刃文) Temper Line along Lower Cutting Edge curving up into Boshi tip -->
+      <path d="M255,17 Q295,14.5 335,17 T415,17 T495,17 T575,17 T655,17 T735,17 T815,17 T895,17 T975,17 T1055,17 T1135,17 T1215,17 T1295,17 T1375,17 Q1445,17 1484,10"
+            fill="none" stroke="#ff4da6" stroke-width="1.25" stroke-opacity="0.88"/>
+    </svg>
+    <div class="katana-sheen"></div>
+  </div>
+
+  <!-- Macro Derived Risk & Spread Bar (5 KPIs) -->
+  <section class="spread-strip" id="spread-strip">
+    <div class="spread-box pink">
+      <div>
+        <div class="spread-label">VIX / VIX3M 波動率結構</div>
+        <div class="spread-sub" id="spread-vix-regime">--</div>
+      </div>
+      <div class="spread-val" id="spread-vix-ratio">--</div>
+    </div>
+    <div class="spread-box jade">
+      <div>
+        <div class="spread-label">BRENT − WTI 原油價差</div>
+        <div class="spread-sub" style="color:var(--text-dim)">跨區油價溢價 (USD/bbl)</div>
+      </div>
+      <div class="spread-val" id="spread-oil">--</div>
+    </div>
+    <div class="spread-box">
+      <div>
+        <div class="spread-label">US 10Y − FED EFFR 利差</div>
+        <div class="spread-sub" style="color:var(--text-dim)">長端殖利率減政策利率</div>
+      </div>
+      <div class="spread-val" id="spread-yield">--</div>
+    </div>
+    <div class="spread-box gold">
+      <div>
+        <div class="spread-label">金銀比 (GOLD / SILVER)</div>
+        <div class="spread-sub" style="color:var(--text-dim)">XAU ÷ XAG 現貨比值</div>
+      </div>
+      <div class="spread-val" id="spread-gsr">--</div>
+    </div>
+    <div class="spread-box violet">
+      <div>
+        <div class="spread-label">US 5Y CDS 隱含違約率</div>
+        <div class="spread-sub" style="color:var(--text-dim)">ISDA 5年累計 (回收率40%)</div>
+      </div>
+      <div class="spread-val" id="spread-pd">--</div>
+    </div>
+  </section>
+
+  <!-- Uniform 17-Window Watchlist -->
+  <div class="section-heading">
+    <div class="compare-bar">
+      <h2 style="margin-right:10px">◆ 市場指標即時看板</h2>
+      <button class="tab-btn active" data-cat="all" onclick="setCategory('all')">全部 (17)</button>
+      <button class="tab-btn" data-cat="rates" onclick="setCategory('rates')">利率 / 債信</button>
+      <button class="tab-btn" data-cat="commodities" onclick="setCategory('commodities')">能源 / 金屬</button>
+      <button class="tab-btn" data-cat="sentiment" onclick="setCategory('sentiment')">情緒 / 籌碼</button>
+    </div>
+    <div class="compare-bar">
+      <span class="hint">點擊放大 ｜ 對比：</span>
+      <button class="tab-btn" onclick="openCompareModal('oil')">WTI vs 布蘭特</button>
+      <button class="tab-btn" onclick="openCompareModal('vix')">VIX vs VIX3M</button>
+      <button class="tab-btn" onclick="openCompareModal('rates')">10Y vs FED</button>
+      <button class="tab-btn" onclick="openCompareModal('metals')">金/銀/銅 %</button>
+      <button class="tab-btn" onclick="openCompareModal('aaii')">AAII 多空曲線</button>
+    </div>
+  </div>
+  <section class="cards-grid" id="cards-grid"></section>
+
+  <footer class="footer-bar">
+    <span>市場指標 // MACRO TERMINAL — PYTHON 3.12 LOCAL SERVER (AUTO-REFRESH EVERY 12H)</span>
+    <span id="footer-status">SOURCES: WGB · NY FED · GOLD-API · YAHOO · AAII · CBOE · NAAIM · FINRA · GURUFOCUS · BOFA</span>
+  </footer>
+</div>
+
+<!-- Expanded Focus Stock Window Modal (點擊卡片後彈出放大檢視) -->
+<div class="modal-backdrop" id="chart-modal" onclick="onModalBackdropClick(event)">
+  <div class="modal-shell">
+    <div class="modal-top-bar">
+      <div class="chart-title-block">
+        <span class="chart-kanji" id="master-kanji">債</span>
+        <span class="chart-name" id="master-name">美國 10Y 國債收益率</span>
+        <span class="chart-symbol" id="master-symbol">^TNX</span>
+      </div>
+      <button class="close-btn" onclick="closeModal()" title="關閉 (ESC)">✕</button>
+    </div>
+
+    <div class="modal-body-grid">
+      <div>
+        <div class="tab-row">
+          <button class="tab-btn" data-range="30" onclick="setRange(30)">1M</button>
+          <button class="tab-btn active" data-range="90" onclick="setRange(90)">3M</button>
+          <button class="tab-btn" data-range="180" onclick="setRange(180)">6M</button>
+          <button class="tab-btn" data-range="9999" onclick="setRange(9999)">ALL</button>
+          <span style="width:8px"></span>
+          <button class="tab-btn compare active" data-mode="single" onclick="setMode('single')">單一走勢</button>
+          <button class="tab-btn compare" data-mode="oil" onclick="setMode('oil')">WTI vs 布蘭特</button>
+          <button class="tab-btn compare" data-mode="vix" onclick="setMode('vix')">VIX vs VIX3M</button>
+          <button class="tab-btn compare" data-mode="rates" onclick="setMode('rates')">10Y vs FED</button>
+          <button class="tab-btn compare" data-mode="metals" onclick="setMode('metals')">金/銀/銅 %</button>
+          <button class="tab-btn compare" data-mode="aaii" onclick="setMode('aaii')">AAII 多空</button>
+        </div>
+
+        <div class="master-canvas-wrap">
+          <canvas id="master-chart"></canvas>
+          <div id="chart-tooltip"></div>
+        </div>
+      </div>
+
+      <div class="inspector-panel">
+        <div>
+          <div style="font-family:var(--font-mono);font-size:11px;color:var(--neon-cyan);letter-spacing:1.5px;">TARGET TELEMETRY // 標的詳情</div>
+          <div class="inspector-big-val" id="insp-val">--</div>
+          <div class="inspector-sub" id="insp-sub"></div>
+          <div class="inspector-delta" id="insp-delta">--</div>
+        </div>
+
+        <div class="stat-rows">
+          <div class="stat-row"><span>前一日收盤</span><span id="insp-prev">--</span></div>
+          <div class="stat-row"><span>區間最高 (High)</span><span id="insp-high">--</span></div>
+          <div class="stat-row"><span>區間最低 (Low)</span><span id="insp-low">--</span></div>
+          <div class="stat-row"><span>資料日期 (As Of)</span><span id="insp-date">--</span></div>
+          <div class="stat-row"><span>資料來源</span><span id="insp-src" style="font-size:11px">--</span></div>
+        </div>
+
+        <div class="range-bar-wrap">
+          <div class="range-bar-labels">
+            <span id="insp-rlow">LOW</span>
+            <span>區間位置</span>
+            <span id="insp-rhigh">HIGH</span>
+          </div>
+          <div class="range-track">
+            <div class="range-fill" id="insp-rfill" style="width:50%"></div>
+          </div>
+        </div>
+
+        <div class="edo-note" id="insp-note"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const METRIC_NOTES = {
+  cds: "美國 5 年期主權信用違約交換 (CDS) 反映市場對美國政府主權債務風險的保險報價（基點 bps），急升時常伴隨財政上限或信用市場緊張。",
+  us10y: "美國 10 年期公債殖利率是全球資產定價之錨。走升壓抑科技股估值並推高企業借貸成本，走降則釋放流動性空間。",
+  fed: "聯準會目標利率區間與紐約聯準銀行公布之有效聯邦基金利率 (EFFR)，決定全球美元無風險資金成本與升／降息週期。",
+  wti: "西德州中級原油 (WTI) 是北美基準油價，直接牽動美國汽油通膨與 CPI 基期走勢。",
+  brent: "布蘭特原油 (Brent) 是全球海運與地緣政治定價基準，中東戰事或航運風險通常優先反映在 Brent 溢價上。",
+  uso: "United States Oil Fund (USO) 是美股最具代表性的原油期貨 ETF，方便觀察資金流向與期貨轉倉後的實際投資報酬表現。",
+  vix: "CBOE VIX 衡量標普 500 未來 30 天隱含波動率。一般 <15 偏平靜、20 以上轉警戒、30 以上代表恐慌情緒明顯升溫。",
+  vix3m: "CBOE VIX3M 衡量未來 3 個月隱含波動率。當 VIX 衝破 VIX3M（比值 ≥ 1.0 倒掛）時，通常代表短期劇烈拋售壓力。",
+  gold: "黃金現貨 (XAU/USD) 同時反映實質利率預期、地緣政治避險與央行去美元化買盤，是全球最重要的硬通貨指標。",
+  silver: "白銀現貨 (XAG/USD) 兼具貴金屬避險與太陽能／AI 電子工業需求雙重屬性，波動通常大於黃金，常搭配金銀比觀察。",
+  copper: "銅價現貨 (HG/USD) 素有「銅博士」之稱，是全球製造業景氣、電網擴建與 AI 資料中心電力基礎建設的領先指標。",
+  aaii: "AAII 美國散戶情緒調查每週公布看多 (Bullish)、中立、看空 (Bearish) 比例。常作為反向指標：多空差極端負值常出現在波段底部，極端正值則需警戒過熱。",
+  cboe_pcr: "CBOE 權益選擇權賣權／買權成交量比 (Equity Put/Call Ratio)。數值衝高 (>0.80) 代表市場避險買賣權情緒偏恐慌，數值偏低 (<0.50) 則反映市場過度樂觀。",
+  naaim: "NAAIM 主動投資經理人部位指數衡量美國專業經理人的平均美股持股曝險 (0% 為全現金、100% 滿倉、>100% 動用槓桿)。註：2026/8 起官網公開圖表對非訂戶為延遲揭露。",
+  margin_debt: "FINRA 融資保證金負債衡量美股券商客戶借錢買股的總槓桿餘額。搭配年增率 (YoY) 與月增方向 (MoM) 可觀察市場去槓桿或槓桿過熱轉折。",
+  insider_ratio: "GuruFocus 美股整體市場內部人買賣比（企業高管與董事公開市場買進筆數 ÷ 賣出筆數）。長期均值約 0.39、中位數 0.34，明顯高於均值代表內部人逢低承接意願增強。",
+  bofa_bb: "美銀 (BofA) 牛熊指標綜合全球資金流、對沖基金倉位、債市信用技術面與股市廣度（0–10 分）。傳統反向門檻：≥8.0 觸發賣出訊號、≤2.0 觸發買進訊號。"
+};
+
+let appData = null;
+let selectedKey = "us10y";
+let activeCategory = "all";
+let rangeDays = 90;
+let chartMode = "single";
+let modalOpen = false;
+let nextRefreshTs = 0;
+let sakuraEnabled = true;
+
+function fmtVal(m, v) {
+  if (v === undefined || v === null || Number.isNaN(v)) return "--";
+  const d = m.decimals ?? 2;
+  return Number(v).toFixed(d);
+}
+
+function deltaClass(val) {
+  if (val > 0) return "up";
+  if (val < 0) return "down";
+  return "flat";
+}
+
+function deltaArrow(val) {
+  if (val > 0) return "▲";
+  if (val < 0) return "▼";
+  return "▪";
+}
+
+let isStaticMode = false;
+
+async function fetchData(forceRefresh = false) {
+  const btn = document.getElementById("btn-refresh");
+  if (forceRefresh) {
+    btn.disabled = true;
+    btn.textContent = isStaticMode ? "⟳ 同步中..." : "⟳ 抓取中...";
+  }
+  try {
+    const endpoint = isStaticMode
+      ? `./data.json?t=${Date.now()}`
+      : (forceRefresh ? "/api/refresh" : "/api/data");
+    const resp = await fetch(endpoint, { cache: "no-store" });
+    const wrap = await resp.json();
+    if (wrap.static_mode) isStaticMode = true;
+    if (wrap.payload) {
+      appData = wrap.payload;
+      nextRefreshTs = wrap.next_refresh_ts || (Date.now() / 1000 + 43200);
+      renderAll();
+    }
+  } catch (err) {
+    console.error("Fetch error:", err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = isStaticMode ? "⟳ 同步雲端" : "⟳ 立即更新";
+  }
+}
+
+function triggerRefresh() {
+  fetchData(true);
+}
+
+function setCategory(cat) {
+  activeCategory = cat;
+  document.querySelectorAll('.tab-btn[data-cat]').forEach(b => {
+    b.classList.toggle('active', b.dataset.cat === cat);
+  });
+  renderCards();
+}
+
+function openMetricModal(key) {
+  selectedKey = key;
+  chartMode = key === "aaii" ? "aaii" : "single";
+  // Monthly / weekly series look best in ALL range immediately
+  const longSpanKeys = new Set(["margin_debt", "naaim", "insider_ratio", "bofa_bb", "aaii"]);
+  rangeDays = longSpanKeys.has(key) ? 9999 : 90;
+  document.querySelectorAll('.tab-btn[data-range]').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.range) === rangeDays);
+  });
+  syncModeTabs();
+  openModal();
+}
+
+function openCompareModal(mode) {
+  chartMode = mode;
+  if (mode === "oil") selectedKey = "wti";
+  else if (mode === "vix") selectedKey = "vix";
+  else if (mode === "rates") selectedKey = "us10y";
+  else if (mode === "metals") selectedKey = "gold";
+  else if (mode === "aaii") selectedKey = "aaii";
+  rangeDays = mode === "aaii" ? 9999 : 90;
+  document.querySelectorAll('.tab-btn[data-range]').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.range) === rangeDays);
+  });
+  syncModeTabs();
+  openModal();
+}
+
+function openModal() {
+  modalOpen = true;
+  document.getElementById("chart-modal").classList.add("open");
+  renderInspector();
+  requestAnimationFrame(() => drawMasterChart());
+}
+
+function closeModal() {
+  modalOpen = false;
+  document.getElementById("chart-modal").classList.remove("open");
+  document.getElementById("chart-tooltip").style.display = "none";
+}
+
+function onModalBackdropClick(e) {
+  if (e.target.id === "chart-modal") closeModal();
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && modalOpen) closeModal();
+});
+
+function syncModeTabs() {
+  document.querySelectorAll('.tab-btn[data-mode]').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === chartMode);
+  });
+}
+
+function setRange(days) {
+  rangeDays = days;
+  document.querySelectorAll('.tab-btn[data-range]').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.range) === days);
+  });
+  drawMasterChart();
+}
+
+function setMode(mode) {
+  chartMode = mode;
+  syncModeTabs();
+  if (mode === "oil") selectedKey = "wti";
+  else if (mode === "vix") selectedKey = "vix";
+  else if (mode === "rates") selectedKey = "us10y";
+  else if (mode === "metals") selectedKey = "gold";
+  else if (mode === "aaii") selectedKey = "aaii";
+  renderInspector();
+  drawMasterChart();
+}
+
+function renderAll() {
+  if (!appData) return;
+  document.getElementById("last-updated").textContent = appData.updated_at || "--";
+  renderSpreads();
+  renderCards();
+  if (modalOpen) {
+    renderInspector();
+    drawMasterChart();
+  }
+}
+
+function renderSpreads() {
+  const d = appData.derived || {};
+  const vr = document.getElementById("spread-vix-ratio");
+  const vreg = document.getElementById("spread-vix-regime");
+  if (d.vix_ratio !== undefined) {
+    vr.textContent = d.vix_ratio.toFixed(3);
+    vreg.textContent = d.vix_regime || "";
+    vreg.style.color = d.vix_alert === "danger" ? "var(--neon-crimson)" : (d.vix_alert === "warn" ? "var(--neon-gold)" : "var(--neon-jade)");
+  }
+  if (d.brent_wti_spread !== undefined) {
+    const sign = d.brent_wti_spread >= 0 ? "+" : "";
+    document.getElementById("spread-oil").textContent = `${sign}$${d.brent_wti_spread.toFixed(2)}`;
+  }
+  if (d.yield_minus_effr !== undefined) {
+    const sign = d.yield_minus_effr >= 0 ? "+" : "";
+    document.getElementById("spread-yield").textContent = `${sign}${d.yield_minus_effr.toFixed(2)}%`;
+  }
+  if (d.gold_silver_ratio !== undefined) {
+    document.getElementById("spread-gsr").textContent = `${d.gold_silver_ratio.toFixed(1)}x`;
+  }
+  if (d.us_cds_pd_5y !== undefined) {
+    document.getElementById("spread-pd").textContent = `${d.us_cds_pd_5y.toFixed(2)}%`;
+  }
+}
+
+function renderInspector() {
+  const m = appData.metrics[selectedKey];
+  if (!m) return;
+
+  const titleMap = {
+    single: { kanji: m.kanji, name: m.name_zh, sym: m.symbol },
+    oil: { kanji: "油", name: "WTI vs 布蘭特原油對比", sym: "CL=F / BZ=F" },
+    vix: { kanji: "恐", name: "VIX vs VIX3M 期限結構", sym: "^VIX / ^VIX3M" },
+    rates: { kanji: "債", name: "美國 10Y 國債 vs FED EFFR", sym: "^TNX / EFFR" },
+    metals: { kanji: "金", name: "金 / 銀 / 銅 區間累積漲跌幅 (%)", sym: "XAU / XAG / HG (%)" },
+    aaii: { kanji: "散", name: "AAII 散戶情緒：看多 / 看空 / 多空差 (%)", sym: "BULL / BEAR / SPREAD" }
+  }[chartMode];
+
+  document.getElementById("master-kanji").textContent = titleMap.kanji;
+  document.getElementById("master-name").textContent = titleMap.name;
+  document.getElementById("master-symbol").textContent = titleMap.sym;
+
+  const valEl = document.getElementById("insp-val");
+  valEl.textContent = m.display_override || `${fmtVal(m, m.value)} ${m.unit}`;
+  valEl.style.color = "#fff";
+  valEl.style.textShadow = `0 0 18px ${m.color}, 0 0 6px ${m.color}`;
+  valEl.style.fontSize = m.display_override ? "25px" : "32px";
+
+  document.getElementById("insp-sub").textContent = m.sub_label || `${m.name_en} (${m.symbol})`;
+
+  const dEl = document.getElementById("insp-delta");
+  const cls = deltaClass(m.change);
+  const sign = m.change > 0 ? "+" : "";
+  dEl.className = `inspector-delta ${cls}`;
+  if (m.delta_unit === "pp") {
+    dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} pp 較前值變動`;
+  } else {
+    dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} (${sign}${(m.change_pct || 0).toFixed(2)}%) 較前值變動`;
+  }
+
+  document.getElementById("insp-prev").textContent = `${fmtVal(m, m.prev_value)} ${m.unit}`;
+  document.getElementById("insp-high").textContent = `${fmtVal(m, m.high_period)} ${m.unit}`;
+  document.getElementById("insp-low").textContent = `${fmtVal(m, m.low_period)} ${m.unit}`;
+  document.getElementById("insp-date").textContent = m.as_of || "--";
+  document.getElementById("insp-src").textContent = m.source || "--";
+
+  const span = (m.high_period - m.low_period) || 1;
+  const pct = Math.max(4, Math.min(100, ((m.value - m.low_period) / span) * 100));
+  document.getElementById("insp-rlow").textContent = fmtVal(m, m.low_period);
+  document.getElementById("insp-rhigh").textContent = fmtVal(m, m.high_period);
+  document.getElementById("insp-rfill").style.width = `${pct.toFixed(1)}%`;
+
+  document.getElementById("insp-note").textContent = METRIC_NOTES[selectedKey] || "";
+}
+
+function renderCards() {
+  const grid = document.getElementById("cards-grid");
+  grid.innerHTML = "";
+  for (const key of appData.order) {
+    const m = appData.metrics[key];
+    if (!m) continue;
+    if (activeCategory !== "all" && m.category !== activeCategory) continue;
+    const card = document.createElement("div");
+    card.className = "metric-card";
+    card.style.setProperty("--card-color", m.color || "#00f5ff");
+    card.onclick = () => openMetricModal(key);
+
+    if (m.status === "error") {
+      card.innerHTML = `
+        <div class="top-glow-line"></div>
+        <div class="card-head">
+          <div><div class="card-title-zh">${key.toUpperCase()}</div><div class="card-title-en">FETCH ERROR</div></div>
+        </div>
+        <div style="color:var(--neon-crimson);font-size:12px;">${m.error || "無法連線"}</div>
+      `;
+      grid.appendChild(card);
+      continue;
+    }
+
+    const cls = deltaClass(m.change);
+    const sign = m.change > 0 ? "+" : "";
+    const valHtml = m.display_override
+      ? `<span class="card-val compact">${m.display_override}</span>`
+      : `<span class="card-val">${fmtVal(m, m.value)}</span><span class="card-unit">${m.unit}</span>`;
+
+    const subText = m.sub_label ? m.sub_label : `H:${fmtVal(m, m.high_period)} L:${fmtVal(m, m.low_period)}`;
+    const deltaLine2 = m.delta_unit === "pp"
+      ? `(${sign}${fmtVal(m, m.change)} pp)`
+      : `${sign}${(m.change_pct || 0).toFixed(2)}%`;
+
+    card.innerHTML = `
+      <div class="top-glow-line"></div>
+      <div class="card-head">
+        <div style="min-width:0">
+          <div class="card-title-zh">${m.name_zh}</div>
+          <div class="card-title-en">${m.name_en}</div>
+        </div>
+        <div class="card-seal">${m.kanji}</div>
+      </div>
+      <div class="card-mid">
+        <div class="card-val-wrap">${valHtml}</div>
+        <div class="card-delta ${cls}">
+          <div>${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)}</div>
+          <div style="font-size:10.5px;opacity:0.9">${deltaLine2}</div>
+        </div>
+      </div>
+      <canvas class="sparkline-canvas" id="spark-${key}"></canvas>
+      <div class="card-foot">
+        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74%" title="${subText}">${subText}</span>
+        <span style="flex-shrink:0">${m.as_of || ""}</span>
+      </div>
+    `;
+    grid.appendChild(card);
+    drawSparkline(`spark-${key}`, m.history || [], m.color || "#00f5ff");
+  }
+}
+
+function sliceByDays(history, days) {
+  if (!history || !history.length) return [];
+  if (days >= 9000) return history;
+  const lastDate = new Date(history[history.length - 1].date + "T00:00:00Z");
+  const cutoff = new Date(lastDate.getTime() - days * 86400000);
+  const filtered = history.filter(p => new Date(p.date + "T00:00:00Z") >= cutoff);
+  return filtered.length >= 4 ? filtered : history;
+}
+
+function normalizePct(pts) {
+  if (!pts || !pts.length) return [];
+  const base = pts[0].value || 1;
+  return pts.map(p => ({ date: p.date, value: ((p.value - base) / base) * 100.0 }));
+}
+
+function drawSparkline(canvasId, history, color) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || !history.length) return;
+  const pts = history.length <= 55 ? history : sliceByDays(history, 60);
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 300;
+  const h = canvas.clientHeight || 54;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  const vals = pts.map(p => p.value);
+  const minV = Math.min(...vals);
+  const maxV = Math.max(...vals);
+  const span = (maxV - minV) || 1;
+  const padY = 6;
+
+  const coords = pts.map((p, i) => ({
+    x: (i / Math.max(1, pts.length - 1)) * (w - 4) + 2,
+    y: h - padY - ((p.value - minV) / span) * (h - padY * 2)
+  }));
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, color + "44");
+  grad.addColorStop(1, color + "00");
+  ctx.beginPath();
+  ctx.moveTo(coords[0].x, h);
+  coords.forEach(c => ctx.lineTo(c.x, c.y));
+  ctx.lineTo(coords[coords.length - 1].x, h);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  coords.forEach((c, i) => i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y));
+  ctx.stroke();
+  ctx.restore();
+
+  const last = coords[coords.length - 1];
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(last.x, last.y, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+// Master Interactive Chart State
+let masterSeriesList = [];
+let masterLayout = null;
+let hoverIdx = -1;
+
+function buildMasterSeries() {
+  if (!appData) return [];
+  if (chartMode === "oil") {
+    return [
+      { key: "brent", label: "布蘭特 Brent", color: "#00ff9d", unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.brent?.history, rangeDays) },
+      { key: "wti", label: "WTI 原油", color: "#ff9e00", unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.wti?.history, rangeDays) }
+    ];
+  }
+  if (chartMode === "vix") {
+    return [
+      { key: "vix", label: "VIX (30D)", color: "#ff2a85", unit: "pts", decimals: 2, pts: sliceByDays(appData.metrics.vix?.history, rangeDays) },
+      { key: "vix3m", label: "VIX3M (3M)", color: "#b366ff", unit: "pts", decimals: 2, pts: sliceByDays(appData.metrics.vix3m?.history, rangeDays) }
+    ];
+  }
+  if (chartMode === "rates") {
+    return [
+      { key: "us10y", label: "US 10Y Yield", color: "#00f5ff", unit: "%", decimals: 3, pts: sliceByDays(appData.metrics.us10y?.history, rangeDays) },
+      { key: "fed", label: "FED EFFR", color: "#ffb800", unit: "%", decimals: 2, pts: sliceByDays(appData.metrics.fed?.history, rangeDays) }
+    ];
+  }
+  if (chartMode === "metals") {
+    return [
+      { key: "gold", label: "黃金 XAU", color: "#ffd700", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.gold?.history, rangeDays)) },
+      { key: "silver", label: "白銀 XAG", color: "#d8e6ff", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.silver?.history, rangeDays)) },
+      { key: "copper", label: "銅價 HG", color: "#ff6b35", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.copper?.history, rangeDays)) }
+    ];
+  }
+  if (chartMode === "aaii") {
+    const rawPts = sliceByDays(appData.metrics.aaii?.history, rangeDays);
+    return [
+      { key: "aaii_bull", label: "看多 Bullish", color: "#00ff9d", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bullish })) },
+      { key: "aaii_bear", label: "看空 Bearish", color: "#ff2244", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bearish })) },
+      { key: "aaii_spread", label: "多空差 Spread", color: "#ffb800", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.value })) }
+    ];
+  }
+  const m = appData.metrics[selectedKey];
+  if (!m) return [];
+  return [
+    { key: selectedKey, label: m.name_zh, color: m.color || "#00f5ff", unit: m.unit, decimals: m.decimals ?? 2, pts: sliceByDays(m.history, rangeDays) }
+  ];
+}
+
+function drawMasterChart() {
+  const canvas = document.getElementById("master-chart");
+  if (!canvas || !appData || !modalOpen) return;
+
+  masterSeriesList = buildMasterSeries().filter(s => s.pts && s.pts.length > 0);
+  if (!masterSeriesList.length) return;
+
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 860;
+  const h = canvas.clientHeight || 390;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  const padL = 14, padR = 70, padT = 24, padB = 30;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+
+  const dateSet = new Set();
+  masterSeriesList.forEach(s => s.pts.forEach(p => dateSet.add(p.date)));
+  const dates = Array.from(dateSet).sort();
+
+  const allVals = [];
+  masterSeriesList.forEach(s => {
+    const map = new Map(s.pts.map(p => [p.date, p.value]));
+    s.aligned = dates.map(d => map.has(d) ? map.get(d) : null);
+    let prev = null;
+    for (let i = 0; i < s.aligned.length; i++) {
+      if (s.aligned[i] !== null) prev = s.aligned[i];
+      else if (prev !== null) s.aligned[i] = prev;
+    }
+    s.aligned.forEach(v => { if (v !== null) allVals.push(v); });
+  });
+
+  const rawMin = Math.min(...allVals);
+  const rawMax = Math.max(...allVals);
+  const padRange = (rawMax - rawMin) * 0.12 || Math.max(0.2, Math.abs(rawMax) * 0.05);
+  const yMin = rawMin - padRange;
+  const yMax = rawMax + padRange;
+
+  const xOf = idx => padL + (idx / Math.max(1, dates.length - 1)) * plotW;
+  const yOf = val => padT + (1 - (val - yMin) / (yMax - yMin)) * plotH;
+
+  masterLayout = { padL, padR, padT, padB, plotW, plotH, dates, xOf, yOf, yMin, yMax };
+
+  ctx.clearRect(0, 0, w, h);
+
+  const ticks = 5;
+  ctx.font = "11px 'JetBrains Mono', Consolas, monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  for (let i = 0; i <= ticks; i++) {
+    const frac = i / ticks;
+    const y = padT + frac * plotH;
+    const v = yMax - frac * (yMax - yMin);
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.065)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(w - padR, y);
+    ctx.stroke();
+
+    ctx.fillStyle = "#8894b8";
+    const dec = masterSeriesList[0].decimals;
+    const suffix = chartMode === "metals" ? "%" : "";
+    ctx.fillText(v.toFixed(dec) + suffix, w - padR + 8, y);
+  }
+
+  if (chartMode === "metals" && yMin < 0 && yMax > 0) {
+    const y0 = yOf(0);
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+    ctx.beginPath(); ctx.moveTo(padL, y0); ctx.lineTo(w - padR, y0); ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const labelCount = Math.min(6, dates.length);
+  for (let i = 0; i < labelCount; i++) {
+    const idx = Math.round((i / Math.max(1, labelCount - 1)) * (dates.length - 1));
+    const x = xOf(idx);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.beginPath();
+    ctx.moveTo(x, padT);
+    ctx.lineTo(x, padT + plotH);
+    ctx.stroke();
+    ctx.fillStyle = "#7a86a8";
+    ctx.fillText(dates[idx].slice(5), x, padT + plotH + 8);
+  }
+
+  if (masterSeriesList.length === 1) {
+    const yHi = yOf(rawMax);
+    const yLo = yOf(rawMin);
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "rgba(0, 255, 157, 0.35)";
+    ctx.beginPath(); ctx.moveTo(padL, yHi); ctx.lineTo(w - padR, yHi); ctx.stroke();
+    ctx.strokeStyle = "rgba(255, 34, 68, 0.35)";
+    ctx.beginPath(); ctx.moveTo(padL, yLo); ctx.lineTo(w - padR, yLo); ctx.stroke();
+    ctx.restore();
+  }
+
+  masterSeriesList.forEach(s => {
+    const validPts = [];
+    s.aligned.forEach((v, i) => {
+      if (v !== null) validPts.push({ x: xOf(i), y: yOf(v), v, i });
+    });
+    if (!validPts.length) return;
+
+    const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+    grad.addColorStop(0, s.color + (masterSeriesList.length === 1 ? "38" : "18"));
+    grad.addColorStop(1, s.color + "00");
+    ctx.beginPath();
+    ctx.moveTo(validPts[0].x, padT + plotH);
+    validPts.forEach(p => ctx.lineTo(p.x, p.y));
+    ctx.lineTo(validPts[validPts.length - 1].x, padT + plotH);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.save();
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur = 14;
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    validPts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.stroke();
+    ctx.restore();
+
+    const last = validPts[validPts.length - 1];
+    ctx.save();
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const badgeTxt = last.v.toFixed(s.decimals) + (chartMode === "metals" ? "%" : "");
+    ctx.fillStyle = s.color;
+    ctx.fillRect(w - padR + 4, last.y - 9, 62, 18);
+    ctx.fillStyle = "#040408";
+    ctx.font = "bold 11px 'JetBrains Mono', Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(badgeTxt, w - padR + 7, last.y);
+  });
+
+  if (masterSeriesList.length > 1) {
+    let lx = padL + 8;
+    ctx.font = "bold 12px 'Microsoft JhengHei UI', sans-serif";
+    ctx.textBaseline = "top";
+    masterSeriesList.forEach(s => {
+      ctx.fillStyle = s.color;
+      ctx.fillRect(lx, 4, 12, 3);
+      ctx.fillText(s.label, lx + 16, 0);
+      lx += ctx.measureText(s.label).width + 34;
+    });
+  }
+
+  if (hoverIdx >= 0 && hoverIdx < dates.length) {
+    const cx = xOf(hoverIdx);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "rgba(0, 245, 255, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, padT);
+    ctx.lineTo(cx, padT + plotH);
+    ctx.stroke();
+    ctx.restore();
+
+    masterSeriesList.forEach(s => {
+      const v = s.aligned[hoverIdx];
+      if (v === null) return;
+      const cy = yOf(v);
+      ctx.save();
+      ctx.shadowColor = s.color;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+}
+
+(function setupChartHover() {
+  const canvas = document.getElementById("master-chart");
+  const tip = document.getElementById("chart-tooltip");
+
+  function handlePointer(clientX) {
+    if (!masterLayout || !masterLayout.dates.length) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const { padL, plotW, dates } = masterLayout;
+    const frac = Math.max(0, Math.min(1, (mx - padL) / Math.max(1, plotW)));
+    const idx = Math.round(frac * (dates.length - 1));
+    hoverIdx = idx;
+    drawMasterChart();
+
+    const rows = masterSeriesList.map(s => {
+      const v = s.aligned[idx];
+      if (v === null) return "";
+      const sign = chartMode === "metals" && v > 0 ? "+" : "";
+      return `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:3px">
+        <span style="color:${s.color}">● ${s.label}</span>
+        <strong style="color:#fff">${sign}${v.toFixed(s.decimals)} ${s.unit}</strong>
+      </div>`;
+    }).join("");
+
+    tip.innerHTML = `<div style="color:var(--neon-gold);border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:3px;margin-bottom:3px">${dates[idx]}</div>${rows}`;
+    tip.style.display = "block";
+
+    let tx = mx + 16;
+    if (tx + 195 > rect.width) tx = mx - 200;
+    tip.style.left = `${Math.max(8, tx)}px`;
+    tip.style.top = `14px`;
+  }
+
+  function clearPointer() {
+    hoverIdx = -1;
+    tip.style.display = "none";
+    drawMasterChart();
+  }
+
+  canvas.addEventListener("mousemove", e => handlePointer(e.clientX));
+  canvas.addEventListener("mouseleave", clearPointer);
+  canvas.addEventListener("touchstart", e => {
+    if (e.touches && e.touches.length) {
+      e.preventDefault();
+      handlePointer(e.touches[0].clientX);
+    }
+  }, { passive: false });
+  canvas.addEventListener("touchmove", e => {
+    if (e.touches && e.touches.length) {
+      e.preventDefault();
+      handlePointer(e.touches[0].clientX);
+    }
+  }, { passive: false });
+  canvas.addEventListener("touchend", clearPointer);
+
+  window.addEventListener("resize", () => {
+    if (!appData) return;
+    if (modalOpen) drawMasterChart();
+    for (const k of appData.order) {
+      const m = appData.metrics[k];
+      if (m && m.history) drawSparkline(`spark-${k}`, m.history, m.color || "#00f5ff");
+    }
+  });
+})();
+
+// 12-Hour Countdown Clock
+setInterval(() => {
+  if (!nextRefreshTs) return;
+  const rem = Math.max(0, Math.floor(nextRefreshTs - Date.now() / 1000));
+  const hrs = String(Math.floor(rem / 3600)).padStart(2, "0");
+  const mins = String(Math.floor((rem % 3600) / 60)).padStart(2, "0");
+  const secs = String(rem % 60).padStart(2, "0");
+  document.getElementById("countdown-clock").textContent = `${hrs}:${mins}:${secs}`;
+  if (rem === 0) fetchData(false);
+}, 1000);
+
+setInterval(() => fetchData(false), 5 * 60 * 1000);
+
+// Slow-Drifting Pink Breathing-Light Sakura Petals
+function toggleSakura() {
+  sakuraEnabled = !sakuraEnabled;
+  document.getElementById("btn-sakura").textContent = sakuraEnabled ? "❀ 櫻花呼吸燈: 開" : "❀ 櫻花呼吸燈: 關";
+  const c = document.getElementById("sakura-canvas");
+  if (!sakuraEnabled) {
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+  }
+}
+
+(function initSakura() {
+  const canvas = document.getElementById("sakura-canvas");
+  const ctx = canvas.getContext("2d");
+  let W = canvas.width = window.innerWidth;
+  let H = canvas.height = window.innerHeight;
+  window.addEventListener("resize", () => {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  });
+
+  const pinkShades = [
+    { core: "#ffb7d9", glow: "#ff4da6" },
+    { core: "#ff99cc", glow: "#ff2a85" },
+    { core: "#ffc9e3", glow: "#ff66b2" },
+    { core: "#ffa6d5", glow: "#ff3d9a" }
+  ];
+
+  const petals = Array.from({ length: 34 }, () => {
+    const shade = pinkShades[Math.floor(Math.random() * pinkShades.length)];
+    return {
+      x: Math.random() * W,
+      y: Math.random() * H,
+      size: 5.5 + Math.random() * 6.5,
+      vx: -0.10 - Math.random() * 0.18,
+      vy: 0.16 + Math.random() * 0.24,
+      swayAmp: 0.25 + Math.random() * 0.45,
+      swayFreq: 0.008 + Math.random() * 0.010,
+      swayPhase: Math.random() * Math.PI * 2,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.009,
+      flipPhase: Math.random() * Math.PI * 2,
+      flipSpeed: 0.012 + Math.random() * 0.014,
+      breathPhase: Math.random() * Math.PI * 2,
+      breathSpeed: 0.016 + Math.random() * 0.018,
+      core: shade.core,
+      glow: shade.glow
+    };
+  });
+
+  function drawSakuraPetal(ctx, size) {
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.65);
+    ctx.bezierCurveTo(-size * 0.85, size * 0.25, -size * 0.72, -size * 0.72, -size * 0.16, -size * 0.88);
+    ctx.lineTo(0, -size * 0.62);
+    ctx.lineTo(size * 0.16, -size * 0.88);
+    ctx.bezierCurveTo(size * 0.72, -size * 0.72, size * 0.85, size * 0.25, 0, size * 0.65);
+    ctx.closePath();
+  }
+
+  function tick() {
+    if (sakuraEnabled) {
+      ctx.clearRect(0, 0, W, H);
+      for (const p of petals) {
+        p.swayPhase += p.swayFreq;
+        p.flipPhase += p.flipSpeed;
+        p.breathPhase += p.breathSpeed;
+        p.x += p.vx + Math.sin(p.swayPhase) * p.swayAmp;
+        p.y += p.vy;
+        p.rot += p.vrot;
+
+        if (p.y > H + 20) { p.y = -20; p.x = Math.random() * (W + 120); }
+        if (p.x < -25) { p.x = W + 20; }
+
+        const breath = 0.5 + 0.5 * Math.sin(p.breathPhase);
+        const alpha = 0.18 + breath * 0.68;
+        const glowBlur = 6 + breath * 22;
+        const flipScale = 0.45 + 0.55 * Math.abs(Math.cos(p.flipPhase));
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.scale(1, flipScale);
+        ctx.globalAlpha = alpha;
+        ctx.shadowColor = p.glow;
+        ctx.shadowBlur = glowBlur;
+
+        const grad = ctx.createRadialGradient(0, 0, 0.5, 0, 0, p.size);
+        grad.addColorStop(0, "#fff0f7");
+        grad.addColorStop(0.45, p.core);
+        grad.addColorStop(1, p.glow);
+        ctx.fillStyle = grad;
+
+        drawSakuraPetal(ctx, p.size);
+        ctx.fill();
+
+        if (breath > 0.55) {
+          ctx.strokeStyle = "#ffd6ea";
+          ctx.lineWidth = 0.6;
+          ctx.globalAlpha = (breath - 0.55) * 0.9;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  tick();
+})();
+
+// Instant hydration from server-injected data
+const __INIT__ = /*__INITIAL_DATA__*/null;
+if (__INIT__ && __INIT__.payload) {
+  if (__INIT__.static_mode) {
+    isStaticMode = true;
+    const btn = document.getElementById("btn-refresh");
+    if (btn) btn.textContent = "⟳ 同步雲端";
+  }
+  appData = __INIT__.payload;
+  nextRefreshTs = __INIT__.next_refresh_ts || (Date.now() / 1000 + 43200);
+  renderAll();
+  // In static/PWA mode, also check data.json silently so cached home-screen apps stay fresh
+  if (isStaticMode) fetchData(false);
+} else {
+  fetchData(false);
+}
+
+// Register PWA Service Worker for Android Chrome full-screen App install
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1")) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
