@@ -18,10 +18,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # upload-pages-artifact and deploy-pages must be separate jobs.
+  # actions/upload-artifact v4 does not make an artifact visible to
+  # later steps in the same job, so deploy-pages can list zero artifacts
+  # even after a successful upload.
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -40,6 +41,13 @@ jobs:
         with:
           path: './docs'
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
