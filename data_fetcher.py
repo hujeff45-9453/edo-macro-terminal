@@ -1,30 +1,34 @@
 """
-Market Indicators Terminal - Financial Data Fetcher (17 Indicators)
+Market Indicators Terminal - Financial Data Fetcher
 Fetches live market data for:
   [Rates & Credit]
    1. US 5Y Sovereign CDS (WorldGovernmentBonds API)
-   2. US 10Y Treasury Yield (^TNX via Yahoo Finance)
-   3. FED Funds Rate & EFFR (Federal Reserve Bank of New York API)
+   2. US 2Y Treasury Yield (Treasury daily yield-curve CSV, FRED DGS2 fallback)
+   3. US 10Y Treasury Yield (^TNX via Yahoo Finance)
+   4. FED Funds Rate & EFFR (Federal Reserve Bank of New York API)
+   5. 30-day Fed Funds futures curve (CBOT ZQ via Yahoo Finance)
+   6. 3-month SOFR futures curve (CME SR3 via Yahoo Finance)
   [Energy & Metals]
-   4. WTI Crude Oil (CL=F via Yahoo Finance)
-   5. Brent Crude Oil (BZ=F via Yahoo Finance)
-   6. USO Oil ETF (USO via Yahoo Finance)
-   7. Spot Gold XAU/USD (gold-api.com + GC=F curve)
-   8. Spot Silver XAG/USD (gold-api.com + SI=F curve)
-   9. Spot Copper HG/USD (gold-api.com + HG=F curve)
+   7. WTI Crude Oil (CL=F via Yahoo Finance)
+   8. Brent Crude Oil (BZ=F via Yahoo Finance)
+   9. USO Oil ETF (USO via Yahoo Finance)
+  10. Spot Gold XAU/USD (gold-api.com + GC=F curve)
+  11. Spot Silver XAG/USD (gold-api.com + SI=F curve)
+  12. Spot Copper HG/USD (gold-api.com + HG=F curve)
   [Volatility, Sentiment & Positioning]
-  10. CBOE VIX (^VIX via Yahoo Finance)
-  11. CBOE VIX3M (^VIX3M via Yahoo Finance)
-  12. AAII Investor Sentiment Survey (aaii.com/sentimentsurvey/sent_results)
-  13. CBOE Equity Put/Call Ratio (cdn.cboe.com daily options JSON)
-  14. NAAIM Exposure Index (index.naaim.org/embeddable/table)
-  15. FINRA Margin Debt (FINRA monthly series via thetrading.tools CSV)
-  16. Insider Buy/Sell Ratio (GuruFocus USA Overall Market via News RSS)
-  17. BofA Bull & Bear Indicator (BofA Flow Show via Google News RSS)
+  13. CBOE VIX (^VIX via Yahoo Finance)
+  14. CBOE VIX3M (^VIX3M via Yahoo Finance)
+  15. AAII Investor Sentiment Survey (aaii.com/sentimentsurvey/sent_results)
+  16. CBOE Equity Put/Call Ratio (cdn.cboe.com daily options JSON)
+  17. NAAIM Exposure Index (StockCharts !NAAIM; official table is paid after 2026-09)
+  18. FINRA Margin Debt (FINRA monthly series via thetrading.tools CSV)
+  19. Insider Buy/Sell Ratio (GuruFocus USA Overall Market via News RSS)
+  20. BofA Bull & Bear Indicator (BofA Flow Show via Google News RSS)
 """
 
 from __future__ import annotations
 
+import calendar
 import csv
 import email.utils
 import html as html_lib
@@ -47,8 +51,17 @@ TZ_TAIPEI = timezone(timedelta(hours=8))
 CACHE_FILE = Path(__file__).parent / "cache.json"
 
 
-def _http_get(url: str, timeout: int = 15, extra_headers: dict[str, str] | None = None) -> bytes:
-    headers = {"User-Agent": UA}
+def _http_get(
+    url: str,
+    timeout: int = 15,
+    extra_headers: dict[str, str] | None = None,
+    user_agent: str | None = UA,
+) -> bytes:
+    # user_agent=None omits the header so urllib sends its default. FRED stalls
+    # on a browser User-Agent; Treasury and Yahoo accept the browser UA.
+    headers: dict[str, str] = {}
+    if user_agent is not None:
+        headers["User-Agent"] = user_agent
     if extra_headers:
         headers.update(extra_headers)
     req = urllib.request.Request(url, headers=headers)
@@ -320,6 +333,7 @@ def fetch_fed_rate() -> dict[str, Any]:
         "value": round(effr, 2),
         "display_override": target_str,
         "sub_label": f"有效利率 EFFR {effr:.2f}%",
+        "sub_label_en": f"Effective rate EFFR {effr:.2f}%",
         "target_low": float(target_low) if target_low is not None else effr,
         "target_high": float(target_high) if target_high is not None else effr,
         "prev_value": round(prev_effr, 2),
@@ -414,6 +428,7 @@ def fetch_aaii_sentiment() -> dict[str, Any]:
         "value": latest["value"],
         "display_override": f"{sign}{latest['value']:.1f}%",
         "sub_label": f"多 {latest['bullish']:.1f}% ｜ 空 {latest['bearish']:.1f}%",
+        "sub_label_en": f"Bull {latest['bullish']:.1f}% | Bear {latest['bearish']:.1f}%",
         "bullish": latest["bullish"],
         "neutral": latest["neutral"],
         "bearish": latest["bearish"],
@@ -491,8 +506,9 @@ def fetch_cboe_equity_pcr() -> dict[str, Any]:
     }
 
 
-def fetch_naaim_exposure() -> dict[str, Any]:
-    """Fetch NAAIM Exposure Index weekly table from official index.naaim.org embed."""
+def _naaim_official_history() -> list[dict[str, Any]]:
+    """Weekly rows from NAAIM's public table. Since 2026-08 the current print is paid;
+    this table is the delayed public archive (it stopped at 2026-09-09 as of Dec 2026)."""
     url = "https://index.naaim.org/embeddable/table"
     html = _http_get(url, timeout=15, extra_headers={"Referer": "https://www.naaim.org/"}).decode("utf-8", "ignore")
     rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I)
@@ -516,18 +532,72 @@ def fetch_naaim_exposure() -> dict[str, Any]:
             "high": round(val, 2),
             "low": round(val, 2),
         })
-
     if not parsed:
         raise ValueError("No NAAIM rows parsed")
-
     parsed.sort(key=lambda x: x["date"])
-    history = parsed[-52:]  # last 52 weeks
-    latest = history[-1]
-    prev = history[-2] if len(history) >= 2 else latest
-    change = round(latest["value"] - prev["value"], 2)
-    change_pct = (change / abs(prev["value"]) * 100.0) if prev["value"] else 0.0
-    vals = [p["value"] for p in history]
+    return parsed[-52:]
 
+
+def _naaim_stockcharts() -> dict[str, Any]:
+    """Current weekly NAAIM print republished on StockCharts' free !NAAIM quote.
+
+    Verified fields: quoteClose / perfSummaryQuote.endOfDay is the latest weekly
+    reading; perfSummaryQuote.oneWeek is the prior week's reading.
+    """
+    url = (
+        "https://stockcharts.com/json/data?cmd=get-symbol-data"
+        "&symbols=%21NAAIM&optionalFields=symbolsummary&src=freecharts-symbol-summary"
+    )
+    raw = json.loads(_http_get(
+        url,
+        timeout=15,
+        extra_headers={
+            "Accept": "application/json",
+            "Referer": "https://stockcharts.com/freecharts/symbolsummary.html?sym=!NAAIM",
+        },
+    ).decode("utf-8", "ignore"))
+    symbols = raw.get("symbols") or []
+    if not symbols:
+        raise ValueError("StockCharts !NAAIM returned no symbols")
+    sym = symbols[0]
+    perf = sym.get("perfSummaryQuote") or {}
+    end = perf.get("endOfDay") or {}
+    week = perf.get("oneWeek") or {}
+    price = end.get("price")
+    if price is None:
+        price = sym.get("quoteClose")
+    if price is None:
+        raise ValueError("StockCharts !NAAIM missing quote")
+    value = float(price)
+    if not -200.0 <= value <= 200.0:
+        raise ValueError(f"StockCharts !NAAIM quote out of range: {value}")
+    as_of = str(end.get("date") or "")[:10]
+    if not as_of and sym.get("latestTrade"):
+        as_of = datetime.strptime(str(sym["latestTrade"]), "%d %b %Y").strftime("%Y-%m-%d")
+    if not as_of:
+        raise ValueError("StockCharts !NAAIM missing as-of date")
+    prev = float(week["price"]) if week.get("price") is not None else None
+    prev_date = str(week.get("date") or "")[:10] or None
+    if prev is not None and not -200.0 <= prev <= 200.0:
+        prev, prev_date = None, None
+    return {"value": value, "as_of": as_of, "prev": prev, "prev_date": prev_date}
+
+
+def _naaim_metric(
+    history: list[dict[str, Any]],
+    *,
+    source: str,
+    status: str,
+    sub_label: str,
+    sub_label_en: str,
+    prev_value: float | None = None,
+) -> dict[str, Any]:
+    latest = history[-1]
+    if prev_value is None:
+        prev_value = history[-2]["value"] if len(history) >= 2 else latest["value"]
+    change = round(latest["value"] - prev_value, 2)
+    change_pct = (change / abs(prev_value) * 100.0) if prev_value else 0.0
+    vals = [p["value"] for p in history]
     return {
         "key": "naaim",
         "category": "sentiment",
@@ -539,17 +609,85 @@ def fetch_naaim_exposure() -> dict[str, Any]:
         "decimals": 2,
         "color": "#38bdf8",
         "value": latest["value"],
-        "sub_label": f"公開延遲數據 · {latest['date']}",
-        "prev_value": prev["value"],
+        "sub_label": sub_label,
+        "sub_label_en": sub_label_en,
+        "prev_value": round(prev_value, 2),
         "change": change,
         "change_pct": round(change_pct, 2),
         "high_period": round(max(vals), 2),
         "low_period": round(min(vals), 2),
         "as_of": latest["date"],
-        "source": "naaim.org (Public Feed)",
-        "status": "ok",
+        "source": source,
+        "status": status,
         "history": history,
     }
+
+
+def fetch_naaim_exposure() -> dict[str, Any]:
+    """Current weekly NAAIM from StockCharts !NAAIM, with the official table as history.
+
+    NAAIM moved the live index behind a subscription on 2026-08-01. The public
+    naaim.org table is a ~3 month delay and was still stuck at 2026-09-09 when
+    checked on 2026-12-06. StockCharts republishes the latest weekly close for
+    free. If that quote is missing, fall back to the official table and mark it
+    stale instead of failing the build.
+    """
+    table_hist: list[dict[str, Any]] = []
+    try:
+        table_hist = _naaim_official_history()
+    except Exception:
+        table_hist = []
+
+    live = None
+    try:
+        live = _naaim_stockcharts()
+    except Exception:
+        live = None
+
+    history_map: dict[str, dict[str, Any]] = {p["date"]: dict(p) for p in table_hist}
+    if live is not None:
+        if live["prev"] is not None and live["prev_date"]:
+            prev_v = round(float(live["prev"]), 2)
+            history_map[live["prev_date"]] = {
+                "date": live["prev_date"], "value": prev_v, "high": prev_v, "low": prev_v,
+            }
+        cur_v = round(float(live["value"]), 2)
+        history_map[live["as_of"]] = {
+            "date": live["as_of"], "value": cur_v, "high": cur_v, "low": cur_v,
+        }
+        history = [history_map[k] for k in sorted(history_map)][-52:]
+        as_of_dt = datetime.strptime(live["as_of"], "%Y-%m-%d").date()
+        age_days = (datetime.now(timezone.utc).date() - as_of_dt).days
+        stale = age_days > 12
+        prev_txt = f"{float(live['prev']):.2f}" if live["prev"] is not None else "--"
+        if stale:
+            sub = f"停更 · StockCharts 停在 {live['as_of']} · 官方指數已改付費"
+            sub_en = f"Stale · StockCharts frozen at {live['as_of']} · official index is paid"
+            status = "stale"
+        else:
+            sub = f"週值 · 前週 {prev_txt}"
+            sub_en = f"Weekly · prior week {prev_txt}"
+            status = "ok"
+        return _naaim_metric(
+            history,
+            source="StockCharts (!NAAIM)",
+            status=status,
+            sub_label=sub,
+            sub_label_en=sub_en,
+            prev_value=float(live["prev"]) if live["prev"] is not None else None,
+        )
+
+    if not history_map:
+        raise ValueError("NAAIM unavailable from StockCharts and the official public table")
+    history = [history_map[k] for k in sorted(history_map)][-52:]
+    latest_date = history[-1]["date"]
+    return _naaim_metric(
+        history,
+        source="naaim.org (Public Feed, delayed)",
+        status="stale",
+        sub_label=f"停更 · 官方公開表停在 {latest_date}（2026-09 起改付費）",
+        sub_label_en=f"Stale · public table frozen at {latest_date} (paid since Sep 2026)",
+    )
 
 
 def fetch_finra_margin_debt() -> dict[str, Any]:
@@ -586,6 +724,7 @@ def fetch_finra_margin_debt() -> dict[str, Any]:
     mom_b = round(latest["value"] - prev["value"], 2)
     mom_pct = round((mom_b / prev["value"]) * 100.0, 2) if prev["value"] else 0.0
     mom_dir = "月增" if mom_b >= 0 else "月減"
+    mom_dir_en = "MoM up" if mom_b >= 0 else "MoM down"
     yoy_sign = "+" if latest["yoy"] >= 0 else ""
     vals = [p["value"] for p in history]
 
@@ -602,6 +741,7 @@ def fetch_finra_margin_debt() -> dict[str, Any]:
         "value": round(latest["value"], 1),
         "display_override": f"${latest['value']:,.1f}B",
         "sub_label": f"YoY {yoy_sign}{latest['yoy']:.1f}% ｜ {mom_dir} {mom_pct:+.1f}%",
+        "sub_label_en": f"YoY {yoy_sign}{latest['yoy']:.1f}% | {mom_dir_en} {mom_pct:+.1f}%",
         "yoy_pct": latest["yoy"],
         "mom_pct": mom_pct,
         "prev_value": round(prev["value"], 1),
@@ -677,6 +817,7 @@ def fetch_insider_ratio(prev_cached: dict[str, Any] | None = None) -> dict[str, 
         "color": "#a3e635",
         "value": latest["value"],
         "sub_label": "長期均值 0.39 ｜ 中位數 0.34",
+        "sub_label_en": "Long-run avg 0.39 | median 0.34",
         "prev_value": prev["value"],
         "change": change,
         "change_pct": change_pct,
@@ -749,12 +890,16 @@ def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str,
 
     if latest["value"] >= 8.0:
         zone = "極度貪婪 · 賣出訊號 (≥8.0)"
+        zone_en = "Extreme greed · sell signal (≥8.0)"
     elif latest["value"] <= 2.0:
         zone = "極度恐慌 · 買進訊號 (≤2.0)"
+        zone_en = "Extreme fear · buy signal (≤2.0)"
     elif latest["value"] >= 6.0:
         zone = "中性偏熱 (賣出門檻 8.0)"
+        zone_en = "Warm (sell threshold 8.0)"
     else:
         zone = "中性區間 (2.0 – 8.0)"
+        zone_en = "Neutral (2.0 – 8.0)"
 
     return {
         "key": "bofa_bb",
@@ -768,6 +913,7 @@ def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str,
         "color": "#f43f5e",
         "value": latest["value"],
         "sub_label": zone,
+        "sub_label_en": zone_en,
         "prev_value": prev["value"],
         "change": change,
         "change_pct": change_pct,
@@ -778,6 +924,364 @@ def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str,
         "status": "ok",
         "history": history,
     }
+
+
+_MONTH_CODE = "FGHJKMNQUVXZ"
+_MONTH_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+# Second day of each meeting, when the rate decision is announced.
+# 2027-10-26/27 is a strategy meeting with no policy decision, so it is omitted.
+_FOMC_DECISION_DATES = (
+    "2026-01-28", "2026-03-18", "2026-04-29", "2026-06-17",
+    "2026-07-29", "2026-09-16", "2026-10-28", "2026-12-09",
+    "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
+    "2027-07-28", "2027-09-15", "2027-11-17",
+)
+
+
+def _treasury_2y_year(year: int) -> list[tuple[str, float]]:
+    # `/all/all` returns HTTP 400. The year-scoped CSV is the one that answers.
+    url = (
+        "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
+        f"daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve"
+        f"&field_tdr_date_value={year}&page&_format=csv"
+    )
+    text = _http_get(url, timeout=20).decode("utf-8-sig", "ignore")
+    rows = list(csv.reader(io.StringIO(text)))
+    if len(rows) < 2:
+        raise ValueError(f"Treasury yield CSV {year} was empty")
+    header = [h.strip() for h in rows[0]]
+    try:
+        idx = header.index("2 Yr")
+    except ValueError as exc:
+        raise ValueError(f"Treasury CSV {year} has no 2 Yr column") from exc
+    points: list[tuple[str, float]] = []
+    for row in rows[1:]:
+        if len(row) <= idx:
+            continue
+        raw_dt = row[0].strip()
+        raw_val = row[idx].strip()
+        if not raw_dt or not raw_val or raw_val in {"N/A", "."}:
+            continue
+        try:
+            dt = datetime.strptime(raw_dt, "%m/%d/%Y").strftime("%Y-%m-%d")
+            val = float(raw_val)
+        except ValueError:
+            continue
+        points.append((dt, val))
+    if not points:
+        raise ValueError(f"Treasury CSV {year} had no 2Y observations")
+    return points
+
+
+def _yield_metric(
+    points: list[tuple[str, float]],
+    *,
+    symbol: str,
+    source: str,
+) -> dict[str, Any]:
+    merged: dict[str, float] = {}
+    for dt, val in points:
+        merged[dt] = val
+    ordered = sorted(merged)
+    history = []
+    for dt in ordered[-180:]:
+        v = round(merged[dt], 3)
+        history.append({"date": dt, "value": v, "high": v, "low": v})
+    if not history:
+        raise ValueError("No 2Y observations")
+    current = history[-1]["value"]
+    prev = history[-2]["value"] if len(history) >= 2 else current
+    change = current - prev
+    change_pct = (change / prev * 100.0) if prev else 0.0
+    vals = [p["value"] for p in history]
+    return {
+        "key": "us2y",
+        "category": "rates",
+        "symbol": symbol,
+        "name_zh": "美國 2Y 國債收益率",
+        "name_en": "US 2Y TREASURY YIELD",
+        "kanji": "二",
+        "unit": "%",
+        "decimals": 2,
+        "color": "#2dd4bf",
+        "value": round(current, 2),
+        "prev_value": round(prev, 2),
+        "change": round(change, 2),
+        "change_pct": round(change_pct, 2),
+        "high_period": round(max(vals), 2),
+        "low_period": round(min(vals), 2),
+        "as_of": history[-1]["date"],
+        "source": source,
+        "status": "ok",
+        "history": history,
+    }
+
+
+def _fetch_us_2y_fred() -> dict[str, Any]:
+    start = (datetime.now(timezone.utc).date() - timedelta(days=400)).isoformat()
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2&cosd={start}"
+    # A browser User-Agent makes this endpoint stall. Omit it.
+    text = _http_get(url, timeout=25, user_agent=None).decode("utf-8-sig", "ignore")
+    rows = list(csv.reader(io.StringIO(text)))
+    if len(rows) < 2 or "DGS2" not in {h.strip() for h in rows[0]}:
+        raise ValueError("FRED DGS2 CSV was not a yield series")
+    points: list[tuple[str, float]] = []
+    for row in rows[1:]:
+        if len(row) < 2:
+            continue
+        raw_val = row[1].strip()
+        if not raw_val or raw_val == ".":
+            continue
+        try:
+            points.append((row[0].strip(), float(raw_val)))
+        except ValueError:
+            continue
+    if not points:
+        raise ValueError("FRED DGS2 had no observations")
+    return _yield_metric(points, symbol="DGS2", source="FRED DGS2 (H.15)")
+
+
+def fetch_us_2y() -> dict[str, Any]:
+    """Daily close of the US 2-year Treasury constant-maturity yield."""
+    today = datetime.now(timezone.utc).date()
+    points: list[tuple[str, float]] = []
+    errors: list[str] = []
+    for year in (today.year, today.year - 1):
+        try:
+            points.extend(_treasury_2y_year(year))
+        except Exception as exc:
+            errors.append(f"{year}: {exc}")
+    if points:
+        return _yield_metric(points, symbol="US2Y", source="U.S. Treasury Daily Yield Curve")
+    try:
+        return _fetch_us_2y_fred()
+    except Exception as fred_exc:
+        detail = "; ".join(errors) if errors else "no treasury rows"
+        raise ValueError(f"US 2Y unavailable ({detail}; FRED: {fred_exc})") from fred_exc
+
+
+def _yahoo_daily_bars(symbol: str, range_str: str = "6mo") -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    encoded = urllib.parse.quote(symbol, safe="")
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?range={range_str}&interval=1d"
+    raw = json.loads(_http_get(url, timeout=15).decode("utf-8"))
+    result = (raw.get("chart") or {}).get("result") or []
+    if not result:
+        err = (raw.get("chart") or {}).get("error")
+        raise ValueError(f"No Yahoo bars for {symbol}: {err}")
+    meta = result[0].get("meta") or {}
+    timestamps = result[0].get("timestamp") or []
+    quote = ((result[0].get("indicators") or {}).get("quote") or [{}])[0]
+    closes = quote.get("close") or []
+    highs = quote.get("high") or []
+    lows = quote.get("low") or []
+    volumes = quote.get("volume") or []
+    bars: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for i, ts in enumerate(timestamps):
+        close = closes[i] if i < len(closes) else None
+        if close is None:
+            continue
+        dt_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+        high = highs[i] if i < len(highs) and highs[i] is not None else close
+        low = lows[i] if i < len(lows) and lows[i] is not None else close
+        volume = volumes[i] if i < len(volumes) and volumes[i] is not None else None
+        bar = {
+            "date": dt_str,
+            "close": float(close),
+            "high": float(high),
+            "low": float(low),
+            "volume": volume,
+        }
+        if dt_str in seen and bars:
+            bars[-1] = bar
+        else:
+            seen.add(dt_str)
+            bars.append(bar)
+    if not bars:
+        raise ValueError(f"Empty Yahoo history for {symbol}")
+    live = meta.get("regularMarketPrice")
+    if live is not None:
+        bars[-1]["close"] = float(live)
+    return meta, bars
+
+
+def fetch_futures_curve(
+    root: str,
+    venue: str,
+    key: str,
+    name_zh: str,
+    name_en: str,
+    kanji: str,
+    color: str,
+    source: str,
+    months: int = 8,
+    keep: int = 6,
+) -> dict[str, Any]:
+    """Front month plus the following listed months for an IMM rate future.
+
+    Price is the exchange quote. Implied rate is 100 - price, for both CBOT 30-day
+    fed funds (ZQ) and CME 3-month SOFR (SR3). A symbol that 404s, or whose last
+    trade is more than a week behind the freshest contract, is skipped.
+    """
+    today = datetime.now(timezone.utc).date()
+    specs: list[tuple[str, str]] = []
+    year, month = today.year, today.month
+    for _ in range(months):
+        code = _MONTH_CODE[month - 1]
+        specs.append((f"{year:04d}-{month:02d}", f"{root}{code}{year % 100:02d}.{venue}"))
+        month += 1
+        if month == 13:
+            month = 1
+            year += 1
+
+    def _one(spec: tuple[str, str]) -> dict[str, Any] | None:
+        contract_month, symbol = spec
+        try:
+            meta, bars = _yahoo_daily_bars(symbol, "6mo")
+        except Exception:
+            return None
+        price = round(bars[-1]["close"], 4)
+        prev_price = round(bars[-2]["close"], 4) if len(bars) >= 2 else None
+        volume = bars[-1].get("volume")
+        if volume is None:
+            volume = meta.get("regularMarketVolume")
+        history = []
+        for bar in bars:
+            history.append({
+                "date": bar["date"],
+                "value": round(100.0 - bar["close"], 4),
+                "high": round(100.0 - bar["low"], 4),
+                "low": round(100.0 - bar["high"], 4),
+            })
+        return {
+            "symbol": symbol,
+            "contract_month": contract_month,
+            "price": price,
+            "implied_rate": round(100.0 - price, 4),
+            "as_of": bars[-1]["date"],
+            "prev_price": prev_price,
+            "prev_implied_rate": round(100.0 - prev_price, 4) if prev_price is not None else None,
+            "volume": int(volume) if isinstance(volume, (int, float)) else None,
+            "_history": history,
+        }
+
+    loaded: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for row in ex.map(_one, specs):
+            if row is not None:
+                loaded.append(row)
+    if not loaded:
+        raise ValueError(f"No {root} futures quotes from Yahoo")
+
+    newest = max(datetime.strptime(r["as_of"], "%Y-%m-%d").date() for r in loaded)
+    fresh = [
+        row for row in loaded
+        if (newest - datetime.strptime(row["as_of"], "%Y-%m-%d").date()).days <= 7
+    ]
+    fresh.sort(key=lambda r: r["contract_month"])
+    fresh = fresh[:keep]
+    if not fresh:
+        raise ValueError(f"No fresh {root} futures quotes")
+
+    front = fresh[0]
+    history = front.pop("_history")
+    contracts = []
+    for row in fresh:
+        row.pop("_history", None)
+        contracts.append(row)
+
+    current = float(front["implied_rate"])
+    prev = front["prev_implied_rate"] if front["prev_implied_rate"] is not None else current
+    change = current - float(prev)
+    change_pct = (change / float(prev) * 100.0) if prev else 0.0
+    vals = [p["value"] for p in history] or [current]
+    curve = " · ".join(
+        f"{int(c['contract_month'][5:7])}月 {c['implied_rate']:.4f}" for c in contracts
+    )
+    curve_en = " · ".join(
+        f"{_MONTH_EN[int(c['contract_month'][5:7]) - 1]} {c['implied_rate']:.4f}" for c in contracts
+    )
+    return {
+        "key": key,
+        "category": "rates",
+        "symbol": front["symbol"],
+        "name_zh": name_zh,
+        "name_en": name_en,
+        "kanji": kanji,
+        "unit": "%",
+        "decimals": 4,
+        "color": color,
+        "value": round(current, 4),
+        "price": front["price"],
+        "implied_rate": round(current, 4),
+        "prev_value": round(float(prev), 4),
+        "change": round(change, 4),
+        "change_pct": round(change_pct, 2),
+        "high_period": round(max(vals), 4),
+        "low_period": round(min(vals), 4),
+        "as_of": front["as_of"],
+        "source": source,
+        "status": "ok",
+        "sub_label": f"隱含利率 {curve}",
+        "sub_label_en": f"Implied {curve_en}",
+        "contracts": contracts,
+        "history": history,
+    }
+
+
+def implied_fomc_path(
+    contracts: list[dict[str, Any]],
+    effr: float,
+    as_of: str,
+) -> list[dict[str, Any]]:
+    """Market-implied EFFR after the next two FOMC decisions, from the ZQ curve.
+
+    The contract price is the expected calendar-day average EFFR for that month.
+    Days through the announcement date are held at the pre-meeting rate (latest
+    EFFR for the next meeting, then the prior meeting's implied rate). The new
+    rate starts the following day. October 2027 is not a policy meeting.
+    """
+    by_month = {
+        c["contract_month"]: c
+        for c in contracts
+        if c.get("contract_month") and c.get("implied_rate") is not None
+    }
+    try:
+        as_of_d = datetime.strptime(as_of, "%Y-%m-%d").date()
+    except ValueError:
+        return []
+    rate_before = float(effr)
+    out: list[dict[str, Any]] = []
+    for ds in _FOMC_DECISION_DATES:
+        meeting = datetime.strptime(ds, "%Y-%m-%d").date()
+        if meeting <= as_of_d:
+            continue
+        if len(out) >= 2:
+            break
+        contract = by_month.get(f"{meeting.year:04d}-{meeting.month:02d}")
+        if contract is None:
+            break
+        n_days = calendar.monthrange(meeting.year, meeting.month)[1]
+        days_before = meeting.day
+        days_after = n_days - days_before
+        if days_after <= 0:
+            break
+        implied = float(contract["implied_rate"])
+        post = (implied * n_days - days_before * rate_before) / days_after
+        if not 0.0 < post < 20.0:
+            break
+        out.append({
+            "meeting_date": ds,
+            "contract": contract.get("symbol"),
+            "contract_month": contract.get("contract_month"),
+            "futures_implied_avg": round(implied, 4),
+            "rate_before": round(rate_before, 4),
+            "implied_rate": round(post, 4),
+            "days_before": days_before,
+            "days_after": days_after,
+        })
+        rate_before = post
+    return out
 
 
 def load_cache() -> dict[str, Any] | None:
@@ -797,16 +1301,27 @@ def save_cache(payload: dict[str, Any]) -> None:
 
 
 def fetch_all_metrics() -> dict[str, Any]:
-    """Fetch all 17 indicators in parallel, preserving cached values on partial failure."""
+    """Fetch every indicator in parallel, preserving cached values on partial failure."""
     previous = load_cache() or {}
     prev_metrics: dict[str, Any] = previous.get("metrics", {})
 
     tasks = {
         "cds": lambda: fetch_us_5y_cds(),
+        "us2y": lambda: fetch_us_2y(),
         "us10y": lambda: fetch_yahoo_series(
             "^TNX", "us10y", "rates", "美國 10Y 國債收益率", "US 10Y TREASURY YIELD", "債", "%", "#00f5ff", decimals=3
         ),
         "fed": lambda: fetch_fed_rate(),
+        "zq": lambda: fetch_futures_curve(
+            "ZQ", "CBT", "zq",
+            "30日聯邦基金期貨", "30D FED FUNDS FUTURES", "期", "#f59e0b",
+            "Yahoo Finance (CBOT ZQ)",
+        ),
+        "sr3": lambda: fetch_futures_curve(
+            "SR3", "CME", "sr3",
+            "三個月 SOFR 期貨", "3M SOFR FUTURES", "索", "#818cf8",
+            "Yahoo Finance (CME SR3)",
+        ),
         "wti": lambda: fetch_yahoo_series(
             "CL=F", "wti", "commodities", "WTI 輕質原油", "WTI CRUDE OIL", "油", "USD", "#ff9e00", decimals=2
         ),
@@ -883,6 +1398,19 @@ def fetch_all_metrics() -> dict[str, Any]:
     if "us10y" in metrics and "fed" in metrics and metrics["us10y"].get("value") and metrics["fed"].get("value"):
         derived["yield_minus_effr"] = round(metrics["us10y"]["value"] - metrics["fed"]["value"], 2)
 
+    zq = metrics.get("zq") or {}
+    fed = metrics.get("fed") or {}
+    if zq.get("status") == "ok" and zq.get("contracts") and fed.get("value") is not None:
+        fomc = implied_fomc_path(zq["contracts"], float(fed["value"]), str(zq.get("as_of") or ""))
+        if fomc:
+            zq["fomc_implied"] = fomc
+            derived["fomc_implied"] = fomc
+            derived["fomc_implied_method"] = (
+                "ZQ prices the calendar-day average EFFR for the contract month. "
+                "Days through the announcement date stay at the pre-meeting rate "
+                "(latest EFFR, then the previous meeting's implied rate); the new rate starts the next day."
+            )
+
     if "cds" in metrics and metrics["cds"].get("implied_pd_5y") is not None:
         derived["us_cds_pd_5y"] = metrics["cds"]["implied_pd_5y"]
 
@@ -898,7 +1426,7 @@ def fetch_all_metrics() -> dict[str, Any]:
         "derived": derived,
         "errors": errors,
         "order": [
-            "cds", "us10y", "fed",
+            "cds", "us2y", "us10y", "fed", "zq", "sr3",
             "wti", "brent", "uso",
             "gold", "silver", "copper",
             "vix", "vix3m",
@@ -916,7 +1444,17 @@ if __name__ == "__main__":
     for k in res["order"]:
         m = res["metrics"][k]
         print(
-            f"  {k:13s} | {m.get('name_zh','?'):14s} | "
+            f"  {k:13s} | {m.get('name_zh','?'):16s} | "
             f"{m.get('display_override') or m.get('value')} {m.get('unit',''):6s} | "
-            f"sub={m.get('sub_label','-')} | pts={len(m.get('history',[]))} | as_of={m.get('as_of')}"
+            f"status={m.get('status')} | pts={len(m.get('history',[]))} | as_of={m.get('as_of')} | src={m.get('source')}"
         )
+        for c in m.get("contracts") or []:
+            print(
+                f"    {c.get('symbol'):16s} {c.get('contract_month')} "
+                f"price={c.get('price')} implied={c.get('implied_rate')} as_of={c.get('as_of')}"
+            )
+        for meeting in m.get("fomc_implied") or []:
+            print(
+                f"    FOMC {meeting.get('meeting_date')} implied={meeting.get('implied_rate')} "
+                f"before={meeting.get('rate_before')} via {meeting.get('contract')}"
+            )

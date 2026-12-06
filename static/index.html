@@ -12,6 +12,14 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="icon-192.png" />
 <title>市場指標 // MACRO TERMINAL</title>
+<script>
+try {
+  if (localStorage.getItem("edo-macro-lang") === "en") {
+    document.documentElement.lang = "en";
+    document.documentElement.classList.add("lang-en");
+  }
+} catch (e) {}
+</script>
 <style>
   :root {
     --bg-obsidian: #030308;
@@ -203,6 +211,37 @@
     border-color: rgba(255, 119, 183, 0.55);
     color: var(--neon-sakura);
     box-shadow: 0 0 12px rgba(255, 119, 183, 0.22);
+  }
+  .lang-toggle {
+    display: inline-flex;
+    border: 1px solid rgba(0, 245, 255, 0.45);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .lang-toggle button {
+    background: transparent;
+    color: var(--text-dim);
+    border: 0;
+    padding: 6px 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+  }
+  .lang-toggle button.active {
+    background: rgba(0, 245, 255, 0.18);
+    color: var(--neon-cyan);
+  }
+  html.lang-en .brand-title { letter-spacing: 1px; font-size: 22px; }
+  html.lang-en .card-title-zh {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    letter-spacing: 0.3px;
+  }
+  html.lang-en .card-title-en {
+    font-family: var(--font-ui);
+    letter-spacing: 0;
   }
 
   /* Katana Horizontal Divider Banner (真單刃圓弧切先・日本武士刀) */
@@ -471,6 +510,16 @@
     width: 100%;
     height: 54px;
     display: block;
+  }
+  .metric-card.is-stale {
+    border-color: rgba(255, 184, 0, 0.55);
+  }
+  .stale-asof {
+    flex-shrink: 0;
+    color: var(--neon-gold);
+    border: 1px solid rgba(255, 184, 0, 0.6);
+    border-radius: 4px;
+    padding: 0 5px;
   }
   .card-foot {
     display: flex;
@@ -1022,18 +1071,22 @@
         </svg>
       </div>
       <div class="brand-title">
-        市場指標
+        <span id="brand-name" data-i18n="brand">市場指標</span>
         <span class="sub-en">MACRO TERMINAL</span>
       </div>
     </div>
 
     <div class="controls-group">
-      <div class="status-pill">
-        <span class="live-dot" id="live-dot"></span>
-        <span>最後更新: <strong id="last-updated">--</strong></span>
+      <div class="lang-toggle" role="group" aria-label="Language">
+        <button type="button" id="btn-lang-zh" onclick="setLang('zh')">中文</button>
+        <button type="button" id="btn-lang-en" onclick="setLang('en')">EN</button>
       </div>
       <div class="status-pill">
-        <span>下次自動更新: <strong id="countdown-clock" style="color:var(--neon-cyan)">12:00:00</strong></span>
+        <span class="live-dot" id="live-dot"></span>
+        <span><span data-i18n="updated">最後更新</span>: <strong id="last-updated">--</strong></span>
+      </div>
+      <div class="status-pill">
+        <span><span data-i18n="nextUpdate">下次自動更新</span>: <strong id="countdown-clock" style="color:var(--neon-cyan)">12:00:00</strong></span>
       </div>
       <button class="neon-btn" id="btn-refresh" onclick="triggerRefresh()">⟳ 立即更新</button>
       <button class="neon-btn ghost" id="btn-sakura" onclick="toggleSakura()">❀ 櫻花呼吸燈: 開</button>
@@ -1080,36 +1133,36 @@
   <section class="spread-strip" id="spread-strip">
     <div class="spread-box pink">
       <div>
-        <div class="spread-label">VIX / VIX3M 波動率結構</div>
+        <div class="spread-label" data-i18n="spreadVix">VIX / VIX3M 波動率結構</div>
         <div class="spread-sub" id="spread-vix-regime">--</div>
       </div>
       <div class="spread-val" id="spread-vix-ratio">--</div>
     </div>
     <div class="spread-box jade">
       <div>
-        <div class="spread-label">BRENT − WTI 原油價差</div>
-        <div class="spread-sub" style="color:var(--text-dim)">跨區油價溢價 (USD/bbl)</div>
+        <div class="spread-label" data-i18n="spreadOil">BRENT − WTI 原油價差</div>
+        <div class="spread-sub" style="color:var(--text-dim)" data-i18n="spreadOilSub">跨區油價溢價 (USD/bbl)</div>
       </div>
       <div class="spread-val" id="spread-oil">--</div>
     </div>
     <div class="spread-box">
       <div>
-        <div class="spread-label">US 10Y − FED EFFR 利差</div>
-        <div class="spread-sub" style="color:var(--text-dim)">長端殖利率減政策利率</div>
+        <div class="spread-label" data-i18n="spreadYield">US 10Y − FED EFFR 利差</div>
+        <div class="spread-sub" style="color:var(--text-dim)" data-i18n="spreadYieldSub">長端殖利率減政策利率</div>
       </div>
       <div class="spread-val" id="spread-yield">--</div>
     </div>
     <div class="spread-box gold">
       <div>
-        <div class="spread-label">金銀比 (GOLD / SILVER)</div>
-        <div class="spread-sub" style="color:var(--text-dim)">XAU ÷ XAG 現貨比值</div>
+        <div class="spread-label" data-i18n="spreadGsr">金銀比 (GOLD / SILVER)</div>
+        <div class="spread-sub" style="color:var(--text-dim)" data-i18n="spreadGsrSub">XAU ÷ XAG 現貨比值</div>
       </div>
       <div class="spread-val" id="spread-gsr">--</div>
     </div>
     <div class="spread-box violet">
       <div>
-        <div class="spread-label">US 5Y CDS 隱含違約率</div>
-        <div class="spread-sub" style="color:var(--text-dim)">ISDA 5年累計 (回收率40%)</div>
+        <div class="spread-label" data-i18n="spreadPd">US 5Y CDS 隱含違約率</div>
+        <div class="spread-sub" style="color:var(--text-dim)" data-i18n="spreadPdSub">ISDA 5年累計 (回收率40%)</div>
       </div>
       <div class="spread-val" id="spread-pd">--</div>
     </div>
@@ -1118,26 +1171,26 @@
   <!-- Uniform 17-Window Watchlist -->
   <div class="section-heading">
     <div class="compare-bar">
-      <h2 style="margin-right:10px">◆ 市場指標即時看板</h2>
-      <button class="tab-btn active" data-cat="all" onclick="setCategory('all')">全部 (17)</button>
-      <button class="tab-btn" data-cat="rates" onclick="setCategory('rates')">利率 / 債信</button>
-      <button class="tab-btn" data-cat="commodities" onclick="setCategory('commodities')">能源 / 金屬</button>
-      <button class="tab-btn" data-cat="sentiment" onclick="setCategory('sentiment')">情緒 / 籌碼</button>
+      <h2 style="margin-right:10px" data-i18n="board">◆ 市場指標即時看板</h2>
+      <button class="tab-btn active" data-cat="all" onclick="setCategory('all')">全部</button>
+      <button class="tab-btn" data-cat="rates" data-i18n="catRates" onclick="setCategory('rates')">利率 / 債信</button>
+      <button class="tab-btn" data-cat="commodities" data-i18n="catCmdty" onclick="setCategory('commodities')">能源 / 金屬</button>
+      <button class="tab-btn" data-cat="sentiment" data-i18n="catSent" onclick="setCategory('sentiment')">情緒 / 籌碼</button>
     </div>
     <div class="compare-bar">
-      <span class="hint">點擊放大 ｜ 對比：</span>
-      <button class="tab-btn" onclick="openCompareModal('oil')">WTI vs 布蘭特</button>
-      <button class="tab-btn" onclick="openCompareModal('vix')">VIX vs VIX3M</button>
-      <button class="tab-btn" onclick="openCompareModal('rates')">10Y vs FED</button>
-      <button class="tab-btn" onclick="openCompareModal('metals')">金/銀/銅 %</button>
-      <button class="tab-btn" onclick="openCompareModal('aaii')">AAII 多空曲線</button>
+      <span class="hint" data-i18n="hint">點擊放大 ｜ 對比：</span>
+      <button class="tab-btn" data-i18n="cmpOil" onclick="openCompareModal('oil')">WTI vs 布蘭特</button>
+      <button class="tab-btn" data-i18n="cmpVix" onclick="openCompareModal('vix')">VIX vs VIX3M</button>
+      <button class="tab-btn" data-i18n="cmpRates" onclick="openCompareModal('rates')">10Y vs FED</button>
+      <button class="tab-btn" data-i18n="cmpMetals" onclick="openCompareModal('metals')">金/銀/銅 %</button>
+      <button class="tab-btn" data-i18n="cmpAaii" onclick="openCompareModal('aaii')">AAII 多空曲線</button>
     </div>
   </div>
   <section class="cards-grid" id="cards-grid"></section>
 
   <footer class="footer-bar">
-    <span>市場指標 // MACRO TERMINAL — PYTHON 3.12 LOCAL SERVER (AUTO-REFRESH EVERY 12H)</span>
-    <span id="footer-status">SOURCES: WGB · NY FED · GOLD-API · YAHOO · AAII · CBOE · NAAIM · FINRA · GURUFOCUS · BOFA</span>
+    <span data-i18n="footer">市場指標 // MACRO TERMINAL — 每 12 小時自動更新</span>
+    <span id="footer-status">SOURCES: WGB · UST · NY FED · YAHOO · CME · GOLD-API · AAII · CBOE · STOCKCHARTS · FINRA · GURUFOCUS · BOFA</span>
   </footer>
 </div>
 
@@ -1150,7 +1203,7 @@
         <span class="chart-name" id="master-name">美國 10Y 國債收益率</span>
         <span class="chart-symbol" id="master-symbol">^TNX</span>
       </div>
-      <button class="close-btn" onclick="closeModal()" title="關閉 (ESC)">✕</button>
+      <button class="close-btn" onclick="closeModal()" data-i18n-title="close" title="關閉 (ESC)">✕</button>
     </div>
 
     <div class="modal-body-grid">
@@ -1161,12 +1214,12 @@
           <button class="tab-btn" data-range="180" onclick="setRange(180)">6M</button>
           <button class="tab-btn" data-range="9999" onclick="setRange(9999)">ALL</button>
           <span style="width:8px"></span>
-          <button class="tab-btn compare active" data-mode="single" onclick="setMode('single')">單一走勢</button>
-          <button class="tab-btn compare" data-mode="oil" onclick="setMode('oil')">WTI vs 布蘭特</button>
-          <button class="tab-btn compare" data-mode="vix" onclick="setMode('vix')">VIX vs VIX3M</button>
-          <button class="tab-btn compare" data-mode="rates" onclick="setMode('rates')">10Y vs FED</button>
-          <button class="tab-btn compare" data-mode="metals" onclick="setMode('metals')">金/銀/銅 %</button>
-          <button class="tab-btn compare" data-mode="aaii" onclick="setMode('aaii')">AAII 多空</button>
+          <button class="tab-btn compare active" data-mode="single" data-i18n="modeSingle" onclick="setMode('single')">單一走勢</button>
+          <button class="tab-btn compare" data-mode="oil" data-i18n="cmpOil" onclick="setMode('oil')">WTI vs 布蘭特</button>
+          <button class="tab-btn compare" data-mode="vix" data-i18n="cmpVix" onclick="setMode('vix')">VIX vs VIX3M</button>
+          <button class="tab-btn compare" data-mode="rates" data-i18n="cmpRates" onclick="setMode('rates')">10Y vs FED</button>
+          <button class="tab-btn compare" data-mode="metals" data-i18n="cmpMetals" onclick="setMode('metals')">金/銀/銅 %</button>
+          <button class="tab-btn compare" data-mode="aaii" data-i18n="modeAaii" onclick="setMode('aaii')">AAII 多空</button>
         </div>
 
         <div class="master-canvas-wrap">
@@ -1177,24 +1230,24 @@
 
       <div class="inspector-panel">
         <div>
-          <div style="font-family:var(--font-mono);font-size:11px;color:var(--neon-cyan);letter-spacing:1.5px;">TARGET TELEMETRY // 標的詳情</div>
+          <div id="insp-kicker" data-i18n="telemetry" style="font-family:var(--font-mono);font-size:11px;color:var(--neon-cyan);letter-spacing:1.5px;">TARGET TELEMETRY // 標的詳情</div>
           <div class="inspector-big-val" id="insp-val">--</div>
           <div class="inspector-sub" id="insp-sub"></div>
           <div class="inspector-delta" id="insp-delta">--</div>
         </div>
 
         <div class="stat-rows">
-          <div class="stat-row"><span>前一日收盤</span><span id="insp-prev">--</span></div>
-          <div class="stat-row"><span>區間最高 (High)</span><span id="insp-high">--</span></div>
-          <div class="stat-row"><span>區間最低 (Low)</span><span id="insp-low">--</span></div>
-          <div class="stat-row"><span>資料日期 (As Of)</span><span id="insp-date">--</span></div>
-          <div class="stat-row"><span>資料來源</span><span id="insp-src" style="font-size:11px">--</span></div>
+          <div class="stat-row"><span data-i18n="prevClose">前一日收盤</span><span id="insp-prev">--</span></div>
+          <div class="stat-row"><span data-i18n="periodHigh">區間最高 (High)</span><span id="insp-high">--</span></div>
+          <div class="stat-row"><span data-i18n="periodLow">區間最低 (Low)</span><span id="insp-low">--</span></div>
+          <div class="stat-row"><span data-i18n="asOf">資料日期 (As Of)</span><span id="insp-date">--</span></div>
+          <div class="stat-row"><span data-i18n="source">資料來源</span><span id="insp-src" style="font-size:11px">--</span></div>
         </div>
 
         <div class="range-bar-wrap">
           <div class="range-bar-labels">
             <span id="insp-rlow">LOW</span>
-            <span>區間位置</span>
+            <span data-i18n="rangePos">區間位置</span>
             <span id="insp-rhigh">HIGH</span>
           </div>
           <div class="range-track">
@@ -1209,25 +1262,302 @@
 </div>
 
 <script>
-const METRIC_NOTES = {
-  cds: "美國 5 年期主權信用違約交換 (CDS) 反映市場對美國政府主權債務風險的保險報價（基點 bps），急升時常伴隨財政上限或信用市場緊張。",
-  us10y: "美國 10 年期公債殖利率是全球資產定價之錨。走升壓抑科技股估值並推高企業借貸成本，走降則釋放流動性空間。",
-  fed: "聯準會目標利率區間與紐約聯準銀行公布之有效聯邦基金利率 (EFFR)，決定全球美元無風險資金成本與升／降息週期。",
-  wti: "西德州中級原油 (WTI) 是北美基準油價，直接牽動美國汽油通膨與 CPI 基期走勢。",
-  brent: "布蘭特原油 (Brent) 是全球海運與地緣政治定價基準，中東戰事或航運風險通常優先反映在 Brent 溢價上。",
-  uso: "United States Oil Fund (USO) 是美股最具代表性的原油期貨 ETF，方便觀察資金流向與期貨轉倉後的實際投資報酬表現。",
-  vix: "CBOE VIX 衡量標普 500 未來 30 天隱含波動率。一般 <15 偏平靜、20 以上轉警戒、30 以上代表恐慌情緒明顯升溫。",
-  vix3m: "CBOE VIX3M 衡量未來 3 個月隱含波動率。當 VIX 衝破 VIX3M（比值 ≥ 1.0 倒掛）時，通常代表短期劇烈拋售壓力。",
-  gold: "黃金現貨 (XAU/USD) 同時反映實質利率預期、地緣政治避險與央行去美元化買盤，是全球最重要的硬通貨指標。",
-  silver: "白銀現貨 (XAG/USD) 兼具貴金屬避險與太陽能／AI 電子工業需求雙重屬性，波動通常大於黃金，常搭配金銀比觀察。",
-  copper: "銅價現貨 (HG/USD) 素有「銅博士」之稱，是全球製造業景氣、電網擴建與 AI 資料中心電力基礎建設的領先指標。",
-  aaii: "AAII 美國散戶情緒調查每週公布看多 (Bullish)、中立、看空 (Bearish) 比例。常作為反向指標：多空差極端負值常出現在波段底部，極端正值則需警戒過熱。",
-  cboe_pcr: "CBOE 權益選擇權賣權／買權成交量比 (Equity Put/Call Ratio)。數值衝高 (>0.80) 代表市場避險買賣權情緒偏恐慌，數值偏低 (<0.50) 則反映市場過度樂觀。",
-  naaim: "NAAIM 主動投資經理人部位指數衡量美國專業經理人的平均美股持股曝險 (0% 為全現金、100% 滿倉、>100% 動用槓桿)。註：2026/8 起官網公開圖表對非訂戶為延遲揭露。",
-  margin_debt: "FINRA 融資保證金負債衡量美股券商客戶借錢買股的總槓桿餘額。搭配年增率 (YoY) 與月增方向 (MoM) 可觀察市場去槓桿或槓桿過熱轉折。",
-  insider_ratio: "GuruFocus 美股整體市場內部人買賣比（企業高管與董事公開市場買進筆數 ÷ 賣出筆數）。長期均值約 0.39、中位數 0.34，明顯高於均值代表內部人逢低承接意願增強。",
-  bofa_bb: "美銀 (BofA) 牛熊指標綜合全球資金流、對沖基金倉位、債市信用技術面與股市廣度（0–10 分）。傳統反向門檻：≥8.0 觸發賣出訊號、≤2.0 觸發買進訊號。"
+const UI = {
+  zh: {
+    docTitle: "市場指標 // MACRO TERMINAL",
+    brand: "市場指標",
+    updated: "最後更新",
+    nextUpdate: "下次自動更新",
+    refresh: "⟳ 立即更新",
+    sync: "⟳ 同步雲端",
+    fetching: "⟳ 抓取中...",
+    syncing: "⟳ 同步中...",
+    sakuraOn: "❀ 櫻花呼吸燈: 開",
+    sakuraOff: "❀ 櫻花呼吸燈: 關",
+    spreadVix: "VIX / VIX3M 波動率結構",
+    spreadOil: "BRENT − WTI 原油價差",
+    spreadOilSub: "跨區油價溢價 (USD/bbl)",
+    spreadYield: "US 10Y − FED EFFR 利差",
+    spreadYieldSub: "長端殖利率減政策利率",
+    spreadGsr: "金銀比 (GOLD / SILVER)",
+    spreadGsrSub: "XAU ÷ XAG 現貨比值",
+    spreadPd: "US 5Y CDS 隱含違約率",
+    spreadPdSub: "ISDA 5年累計 (回收率40%)",
+    board: "◆ 市場指標即時看板",
+    all: "全部",
+    catRates: "利率 / 債信",
+    catCmdty: "能源 / 金屬",
+    catSent: "情緒 / 籌碼",
+    hint: "點擊放大 ｜ 對比：",
+    cmpOil: "WTI vs 布蘭特",
+    cmpVix: "VIX vs VIX3M",
+    cmpRates: "10Y vs FED",
+    cmpMetals: "金/銀/銅 %",
+    cmpAaii: "AAII 多空曲線",
+    modeSingle: "單一走勢",
+    modeAaii: "AAII 多空",
+    close: "關閉 (ESC)",
+    telemetry: "TARGET TELEMETRY // 標的詳情",
+    prevClose: "前一日收盤",
+    periodHigh: "區間最高 (High)",
+    periodLow: "區間最低 (Low)",
+    asOf: "資料日期 (As Of)",
+    source: "資料來源",
+    rangePos: "區間位置",
+    vsPrior: "較前值變動",
+    stale: "停更",
+    staleNote: "此序列已停更，卡片仍顯示最後一筆免費讀數。",
+    fetchError: "抓取失敗",
+    unreachable: "無法連線",
+    contracts: "合約",
+    price: "價格",
+    implied: "隱含",
+    fomc: "會議隱含利率",
+    footer: "市場指標 // MACRO TERMINAL — 每 12 小時自動更新",
+    vixDanger: "倒掛警戒 (Backwardation)",
+    vixWarn: "緊繃觀察 (Elevated)",
+    vixOk: "正價差常態 (Contango)",
+    chartOil: "WTI vs 布蘭特原油對比",
+    chartVix: "VIX vs VIX3M 期限結構",
+    chartRates: "美國 10Y 國債 vs FED EFFR",
+    chartMetals: "金 / 銀 / 銅 區間累積漲跌幅 (%)",
+    chartAaii: "AAII 散戶情緒：看多 / 看空 / 多空差 (%)",
+    brent: "布蘭特 Brent",
+    wti: "WTI 原油",
+    gold: "黃金 XAU",
+    silver: "白銀 XAG",
+    copper: "銅價 HG",
+    bull: "看多 Bullish",
+    bear: "看空 Bearish",
+    spread: "多空差 Spread"
+  },
+  en: {
+    docTitle: "Market Indicators // MACRO TERMINAL",
+    brand: "Market Indicators",
+    updated: "Updated",
+    nextUpdate: "Next update",
+    refresh: "⟳ Refresh",
+    sync: "⟳ Sync",
+    fetching: "⟳ Fetching...",
+    syncing: "⟳ Syncing...",
+    sakuraOn: "❀ Sakura: On",
+    sakuraOff: "❀ Sakura: Off",
+    spreadVix: "VIX / VIX3M term structure",
+    spreadOil: "Brent − WTI spread",
+    spreadOilSub: "Regional oil premium (USD/bbl)",
+    spreadYield: "US 10Y − EFFR spread",
+    spreadYieldSub: "Long yield minus policy rate",
+    spreadGsr: "Gold / silver ratio",
+    spreadGsrSub: "Spot XAU ÷ XAG",
+    spreadPd: "US 5Y CDS implied default",
+    spreadPdSub: "ISDA 5-year cumulative (40% recovery)",
+    board: "◆ Live market board",
+    all: "All",
+    catRates: "Rates / Credit",
+    catCmdty: "Energy / Metals",
+    catSent: "Sentiment / Positioning",
+    hint: "Click to expand | Compare:",
+    cmpOil: "WTI vs Brent",
+    cmpVix: "VIX vs VIX3M",
+    cmpRates: "10Y vs FED",
+    cmpMetals: "Gold/Silver/Copper %",
+    cmpAaii: "AAII bull-bear",
+    modeSingle: "Single",
+    modeAaii: "AAII bull-bear",
+    close: "Close (ESC)",
+    telemetry: "TARGET TELEMETRY",
+    prevClose: "Previous close",
+    periodHigh: "Period high",
+    periodLow: "Period low",
+    asOf: "As of",
+    source: "Source",
+    rangePos: "Range position",
+    vsPrior: "vs prior",
+    stale: "STALE",
+    staleNote: "This series is stale. The card still shows the last free reading.",
+    fetchError: "FETCH ERROR",
+    unreachable: "Unreachable",
+    contracts: "Contracts",
+    price: "price",
+    implied: "implied",
+    fomc: "Meeting-implied rates",
+    footer: "MACRO TERMINAL — refreshes every 12 hours",
+    vixDanger: "Backwardation",
+    vixWarn: "Elevated",
+    vixOk: "Contango",
+    chartOil: "WTI vs Brent",
+    chartVix: "VIX vs VIX3M term structure",
+    chartRates: "US 10Y vs EFFR",
+    chartMetals: "Gold / silver / copper cumulative return (%)",
+    chartAaii: "AAII sentiment: bull / bear / spread (%)",
+    brent: "Brent",
+    wti: "WTI",
+    gold: "Gold XAU",
+    silver: "Silver XAG",
+    copper: "Copper HG",
+    bull: "Bullish",
+    bear: "Bearish",
+    spread: "Bull-bear spread"
+  }
 };
+
+const METRIC_NOTES = {
+  cds: {
+    zh: "美國 5 年期主權信用違約交換 (CDS) 反映市場對美國政府主權債務風險的保險報價（基點 bps），急升時常伴隨財政上限或信用市場緊張。",
+    en: "The 5-year US sovereign CDS is the market's insurance quote, in basis points, on US government credit. A sharp rise often comes with debt-ceiling stress or wider credit markets."
+  },
+  us2y: {
+    zh: "美國 2 年期公債殖利率（財政部每日殖利率曲線的 2 年期常數期限）反映市場對近端政策路徑的定價。資料日期是該筆收盤報價的日期。",
+    en: "The US 2-year Treasury yield is the constant-maturity close from the daily Treasury yield curve. It prices the near-term policy path. The as-of date is that close."
+  },
+  us10y: {
+    zh: "美國 10 年期公債殖利率是全球資產定價之錨。走升壓抑科技股估值並推高企業借貸成本，走降則釋放流動性空間。",
+    en: "The US 10-year Treasury yield anchors global asset prices. A rise compresses growth valuations and lifts borrowing costs; a fall opens room for easier liquidity."
+  },
+  fed: {
+    zh: "聯準會目標利率區間與紐約聯準銀行公布之有效聯邦基金利率 (EFFR)，決定全球美元無風險資金成本與升／降息週期。",
+    en: "The Fed's target range and the New York Fed's effective federal funds rate (EFFR) set the dollar risk-free funding cost and the hiking or cutting cycle."
+  },
+  zq: {
+    zh: "CBOT 30 日聯邦基金期貨 (ZQ)。報價是 100 減去該合約月份預期的平均有效聯邦基金利率，隱含利率 = 100 − 價格。卡片是近月隱含利率，後續合約月在詳情裡。",
+    en: "CBOT 30-day fed funds futures (ZQ). The quote is 100 minus the expected average EFFR for that contract month, so the implied rate is 100 − price. The card is the front month; later months are in the detail."
+  },
+  sr3: {
+    zh: "CME 三個月 SOFR 期貨 (SR3)。合約價格同樣是 100 減去參考期間的預期 SOFR，隱含利率 = 100 − 價格。近月加上後面幾個合約月用來讀短期利率曲線。",
+    en: "CME 3-month SOFR futures (SR3). The price is 100 minus expected SOFR over the reference period, so the implied rate is 100 − price. The front month plus the next contracts are the short-rate curve."
+  },
+  wti: {
+    zh: "西德州中級原油 (WTI) 是北美基準油價，直接牽動美國汽油通膨與 CPI 基期走勢。",
+    en: "West Texas Intermediate (WTI) is the North American crude benchmark and feeds directly into US gasoline inflation and the CPI base."
+  },
+  brent: {
+    zh: "布蘭特原油 (Brent) 是全球海運與地緣政治定價基準，中東戰事或航運風險通常優先反映在 Brent 溢價上。",
+    en: "Brent is the seaborne and geopolitical crude benchmark. Middle East or shipping risk usually shows up first in the Brent premium."
+  },
+  uso: {
+    zh: "United States Oil Fund (USO) 是美股最具代表性的原油期貨 ETF，方便觀察資金流向與期貨轉倉後的實際投資報酬表現。",
+    en: "The United States Oil Fund (USO) is the main US-listed crude futures ETF, useful for flows and for the return after futures rolls."
+  },
+  vix: {
+    zh: "CBOE VIX 衡量標普 500 未來 30 天隱含波動率。一般 <15 偏平靜、20 以上轉警戒、30 以上代表恐慌情緒明顯升溫。",
+    en: "The CBOE VIX is 30-day implied volatility on the S&P 500. Below 15 is calm, above 20 is a warning, and above 30 is a clear rise in fear."
+  },
+  vix3m: {
+    zh: "CBOE VIX3M 衡量未來 3 個月隱含波動率。當 VIX 衝破 VIX3M（比值 ≥ 1.0 倒掛）時，通常代表短期劇烈拋售壓力。",
+    en: "CBOE VIX3M is 3-month implied volatility. When VIX rises through VIX3M (ratio ≥ 1, backwardation), near-term selling pressure is usually intense."
+  },
+  gold: {
+    zh: "黃金現貨 (XAU/USD) 同時反映實質利率預期、地緣政治避險與央行去美元化買盤，是全球最重要的硬通貨指標。",
+    en: "Spot gold (XAU/USD) reflects real-rate expectations, geopolitical hedging, and central-bank buying. It is the main hard-currency gauge."
+  },
+  silver: {
+    zh: "白銀現貨 (XAG/USD) 兼具貴金屬避險與太陽能／AI 電子工業需求雙重屬性，波動通常大於黃金，常搭配金銀比觀察。",
+    en: "Spot silver (XAG/USD) is both a precious metal and an industrial metal for solar and electronics. It usually moves more than gold; read it with the gold/silver ratio."
+  },
+  copper: {
+    zh: "銅價現貨 (HG/USD) 素有「銅博士」之稱，是全球製造業景氣、電網擴建與 AI 資料中心電力基礎建設的領先指標。",
+    en: "Spot copper (HG/USD), “Dr. Copper,” leads global manufacturing, grid buildout, and the power infrastructure behind AI data centers."
+  },
+  aaii: {
+    zh: "AAII 美國散戶情緒調查每週公布看多 (Bullish)、中立、看空 (Bearish) 比例。常作為反向指標：多空差極端負值常出現在波段底部，極端正值則需警戒過熱。",
+    en: "The weekly AAII survey reports the share of individual investors who are bullish, neutral, or bearish. Extreme negative spreads often mark swing lows; extreme positive spreads warn of a crowded long."
+  },
+  cboe_pcr: {
+    zh: "CBOE 權益選擇權賣權／買權成交量比 (Equity Put/Call Ratio)。數值衝高 (>0.80) 代表市場避險買賣權情緒偏恐慌，數值偏低 (<0.50) 則反映市場過度樂觀。",
+    en: "The CBOE equity put/call ratio. Above 0.80 means hedging demand is fearful; below 0.50 means the market is complacent."
+  },
+  naaim: {
+    zh: "NAAIM 主動投資經理人部位指數衡量美國專業經理人的平均美股持股曝險 (0% 為全現金、100% 滿倉、>100% 動用槓桿)。官方指數自 2026 年 8 月起改為訂閱，公開表約延遲三個月並停在 2026-09-09；最新週值改讀 StockCharts 免費報價 !NAAIM。",
+    en: "The NAAIM Exposure Index is the average US equity exposure reported by active managers (0% cash, 100% fully invested, above 100% leveraged). The official series became a subscription in August 2026 and the public table froze at 2026-09-09. The latest weekly print is the free StockCharts !NAAIM quote."
+  },
+  margin_debt: {
+    zh: "FINRA 融資保證金負債衡量美股券商客戶借錢買股的總槓桿餘額。搭配年增率 (YoY) 與月增方向 (MoM) 可觀察市場去槓桿或槓桿過熱轉折。",
+    en: "FINRA margin debt is the stock of borrowed money used to buy US equities. Year-over-year and month-over-month changes show deleveraging or a leverage buildup."
+  },
+  insider_ratio: {
+    zh: "GuruFocus 美股整體市場內部人買賣比（企業高管與董事公開市場買進筆數 ÷ 賣出筆數）。長期均值約 0.39、中位數 0.34，明顯高於均值代表內部人逢低承接意願增強。",
+    en: "GuruFocus US insider buy/sell ratio (open-market buys divided by sells by executives and directors). The long-run average is about 0.39 and the median 0.34. A reading well above that means insiders are buying weakness."
+  },
+  bofa_bb: {
+    zh: "美銀 (BofA) 牛熊指標綜合全球資金流、對沖基金倉位、債市信用技術面與股市廣度（0–10 分）。傳統反向門檻：≥8.0 觸發賣出訊號、≤2.0 觸發買進訊號。",
+    en: "The BofA Bull & Bear Indicator blends global flows, hedge-fund positioning, credit technicals, and breadth, on a 0–10 scale. The usual contrarian bands are a sell at or above 8.0 and a buy at or below 2.0."
+  }
+};
+
+let lang = "zh";
+try {
+  const savedLang = localStorage.getItem("edo-macro-lang");
+  if (savedLang === "en" || savedLang === "zh") lang = savedLang;
+} catch (e) {}
+
+function t(key) {
+  const pack = UI[lang] || UI.zh;
+  return pack[key] != null ? pack[key] : (UI.zh[key] != null ? UI.zh[key] : key);
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+function metricName(m) {
+  if (!m) return "";
+  return lang === "en" ? (m.name_en || m.name_zh || "") : (m.name_zh || m.name_en || "");
+}
+
+function metricNameAlt(m) {
+  if (!m) return "";
+  return lang === "en" ? (m.name_zh || m.symbol || "") : (m.name_en || m.symbol || "");
+}
+
+function metricSub(m) {
+  if (!m) return "";
+  if (lang === "en" && m.sub_label_en) return m.sub_label_en;
+  if (m.sub_label) return m.sub_label;
+  return lang === "en"
+    ? `H ${fmtVal(m, m.high_period)}  L ${fmtVal(m, m.low_period)}`
+    : `高 ${fmtVal(m, m.high_period)}  低 ${fmtVal(m, m.low_period)}`;
+}
+
+function metricNote(key) {
+  const note = METRIC_NOTES[key];
+  if (!note) return "";
+  if (typeof note === "string") return note;
+  return note[lang] || note.zh || "";
+}
+
+function refreshButtonLabel(busy) {
+  if (busy) return isStaticMode ? t("syncing") : t("fetching");
+  return isStaticMode ? t("sync") : t("refresh");
+}
+
+function applyChrome() {
+  document.documentElement.lang = lang === "en" ? "en" : "zh-Hant";
+  document.documentElement.classList.toggle("lang-en", lang === "en");
+  document.title = t("docTitle");
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach(el => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+  const zhBtn = document.getElementById("btn-lang-zh");
+  const enBtn = document.getElementById("btn-lang-en");
+  if (zhBtn) zhBtn.classList.toggle("active", lang !== "en");
+  if (enBtn) enBtn.classList.toggle("active", lang === "en");
+  const refreshBtn = document.getElementById("btn-refresh");
+  if (refreshBtn && !refreshBtn.disabled) refreshBtn.textContent = refreshButtonLabel(false);
+  const sakuraBtn = document.getElementById("btn-sakura");
+  if (sakuraBtn) sakuraBtn.textContent = sakuraEnabled ? t("sakuraOn") : t("sakuraOff");
+}
+
+function setLang(next) {
+  lang = next === "en" ? "en" : "zh";
+  try { localStorage.setItem("edo-macro-lang", lang); } catch (e) {}
+  applyChrome();
+  if (appData) renderAll();
+}
 
 let appData = null;
 let selectedKey = "us10y";
@@ -1262,7 +1592,7 @@ async function fetchData(forceRefresh = false) {
   const btn = document.getElementById("btn-refresh");
   if (forceRefresh) {
     btn.disabled = true;
-    btn.textContent = isStaticMode ? "⟳ 同步中..." : "⟳ 抓取中...";
+    btn.textContent = refreshButtonLabel(true);
   }
   try {
     const endpoint = isStaticMode
@@ -1280,7 +1610,7 @@ async function fetchData(forceRefresh = false) {
     console.error("Fetch error:", err);
   } finally {
     btn.disabled = false;
-    btn.textContent = isStaticMode ? "⟳ 同步雲端" : "⟳ 立即更新";
+    btn.textContent = refreshButtonLabel(false);
   }
 }
 
@@ -1374,6 +1704,8 @@ function setMode(mode) {
 function renderAll() {
   if (!appData) return;
   document.getElementById("last-updated").textContent = appData.updated_at || "--";
+  const allBtn = document.querySelector(".tab-btn[data-cat='all']");
+  if (allBtn && appData.order) allBtn.textContent = `${t("all")} (${appData.order.length})`;
   renderSpreads();
   renderCards();
   if (modalOpen) {
@@ -1388,7 +1720,8 @@ function renderSpreads() {
   const vreg = document.getElementById("spread-vix-regime");
   if (d.vix_ratio !== undefined) {
     vr.textContent = d.vix_ratio.toFixed(3);
-    vreg.textContent = d.vix_regime || "";
+    const regimeKey = d.vix_alert === "danger" ? "vixDanger" : (d.vix_alert === "warn" ? "vixWarn" : "vixOk");
+    vreg.textContent = t(regimeKey);
     vreg.style.color = d.vix_alert === "danger" ? "var(--neon-crimson)" : (d.vix_alert === "warn" ? "var(--neon-gold)" : "var(--neon-jade)");
   }
   if (d.brent_wti_spread !== undefined) {
@@ -1412,12 +1745,12 @@ function renderInspector() {
   if (!m) return;
 
   const titleMap = {
-    single: { kanji: m.kanji, name: m.name_zh, sym: m.symbol },
-    oil: { kanji: "油", name: "WTI vs 布蘭特原油對比", sym: "CL=F / BZ=F" },
-    vix: { kanji: "恐", name: "VIX vs VIX3M 期限結構", sym: "^VIX / ^VIX3M" },
-    rates: { kanji: "債", name: "美國 10Y 國債 vs FED EFFR", sym: "^TNX / EFFR" },
-    metals: { kanji: "金", name: "金 / 銀 / 銅 區間累積漲跌幅 (%)", sym: "XAU / XAG / HG (%)" },
-    aaii: { kanji: "散", name: "AAII 散戶情緒：看多 / 看空 / 多空差 (%)", sym: "BULL / BEAR / SPREAD" }
+    single: { kanji: m.kanji, name: metricName(m), sym: m.symbol },
+    oil: { kanji: "油", name: t("chartOil"), sym: "CL=F / BZ=F" },
+    vix: { kanji: "恐", name: t("chartVix"), sym: "^VIX / ^VIX3M" },
+    rates: { kanji: "債", name: t("chartRates"), sym: "^TNX / EFFR" },
+    metals: { kanji: "金", name: t("chartMetals"), sym: "XAU / XAG / HG (%)" },
+    aaii: { kanji: "散", name: t("chartAaii"), sym: "BULL / BEAR / SPREAD" }
   }[chartMode];
 
   document.getElementById("master-kanji").textContent = titleMap.kanji;
@@ -1430,16 +1763,16 @@ function renderInspector() {
   valEl.style.textShadow = `0 0 18px ${m.color}, 0 0 6px ${m.color}`;
   valEl.style.fontSize = m.display_override ? "25px" : "32px";
 
-  document.getElementById("insp-sub").textContent = m.sub_label || `${m.name_en} (${m.symbol})`;
+  document.getElementById("insp-sub").textContent = metricSub(m) || `${metricNameAlt(m)} (${m.symbol})`;
 
   const dEl = document.getElementById("insp-delta");
   const cls = deltaClass(m.change);
   const sign = m.change > 0 ? "+" : "";
   dEl.className = `inspector-delta ${cls}`;
   if (m.delta_unit === "pp") {
-    dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} pp 較前值變動`;
+    dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} pp ${t("vsPrior")}`;
   } else {
-    dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} (${sign}${(m.change_pct || 0).toFixed(2)}%) 較前值變動`;
+    dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} (${sign}${(m.change_pct || 0).toFixed(2)}%) ${t("vsPrior")}`;
   }
 
   document.getElementById("insp-prev").textContent = `${fmtVal(m, m.prev_value)} ${m.unit}`;
@@ -1454,7 +1787,21 @@ function renderInspector() {
   document.getElementById("insp-rhigh").textContent = fmtVal(m, m.high_period);
   document.getElementById("insp-rfill").style.width = `${pct.toFixed(1)}%`;
 
-  document.getElementById("insp-note").textContent = METRIC_NOTES[selectedKey] || "";
+  let note = metricNote(selectedKey);
+  if (m.status === "stale") note = `${t("staleNote")} ${note}`;
+  if (Array.isArray(m.contracts) && m.contracts.length) {
+    const curve = m.contracts.map(c => (
+      lang === "en"
+        ? `${c.contract_month} ${c.symbol} ${t("price")} ${c.price}, ${t("implied")} ${Number(c.implied_rate).toFixed(4)}% (${c.as_of})`
+        : `${c.contract_month} ${c.symbol} 價格 ${c.price}、隱含 ${Number(c.implied_rate).toFixed(4)}%（${c.as_of}）`
+    )).join(lang === "en" ? "; " : "；");
+    note = `${note} ${t("contracts")}: ${curve}`;
+  }
+  if (Array.isArray(m.fomc_implied) && m.fomc_implied.length) {
+    const path = m.fomc_implied.map(x => `${x.meeting_date} → ${Number(x.implied_rate).toFixed(3)}%`).join(lang === "en" ? ", " : "，");
+    note = `${note} ${t("fomc")}: ${path}.`;
+  }
+  document.getElementById("insp-note").textContent = note;
 }
 
 function renderCards() {
@@ -1465,7 +1812,7 @@ function renderCards() {
     if (!m) continue;
     if (activeCategory !== "all" && m.category !== activeCategory) continue;
     const card = document.createElement("div");
-    card.className = "metric-card";
+    card.className = "metric-card" + (m.status === "stale" ? " is-stale" : "");
     card.style.setProperty("--card-color", m.color || "#00f5ff");
     card.onclick = () => openMetricModal(key);
 
@@ -1473,9 +1820,9 @@ function renderCards() {
       card.innerHTML = `
         <div class="top-glow-line"></div>
         <div class="card-head">
-          <div><div class="card-title-zh">${key.toUpperCase()}</div><div class="card-title-en">FETCH ERROR</div></div>
+          <div><div class="card-title-zh">${esc(key.toUpperCase())}</div><div class="card-title-en">${esc(t("fetchError"))}</div></div>
         </div>
-        <div style="color:var(--neon-crimson);font-size:12px;">${m.error || "無法連線"}</div>
+        <div style="color:var(--neon-crimson);font-size:12px;">${esc(m.error || t("unreachable"))}</div>
       `;
       grid.appendChild(card);
       continue;
@@ -1487,7 +1834,7 @@ function renderCards() {
       ? `<span class="card-val compact">${m.display_override}</span>`
       : `<span class="card-val">${fmtVal(m, m.value)}</span><span class="card-unit">${m.unit}</span>`;
 
-    const subText = m.sub_label ? m.sub_label : `H:${fmtVal(m, m.high_period)} L:${fmtVal(m, m.low_period)}`;
+    const subText = metricSub(m);
     const deltaLine2 = m.delta_unit === "pp"
       ? `(${sign}${fmtVal(m, m.change)} pp)`
       : `${sign}${(m.change_pct || 0).toFixed(2)}%`;
@@ -1496,8 +1843,8 @@ function renderCards() {
       <div class="top-glow-line"></div>
       <div class="card-head">
         <div style="min-width:0">
-          <div class="card-title-zh">${m.name_zh}</div>
-          <div class="card-title-en">${m.name_en}</div>
+          <div class="card-title-zh">${esc(metricName(m))}</div>
+          <div class="card-title-en">${esc(metricNameAlt(m))}</div>
         </div>
         <div class="card-seal">${m.kanji}</div>
       </div>
@@ -1510,8 +1857,10 @@ function renderCards() {
       </div>
       <canvas class="sparkline-canvas" id="spark-${key}"></canvas>
       <div class="card-foot">
-        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74%" title="${subText}">${subText}</span>
-        <span style="flex-shrink:0">${m.as_of || ""}</span>
+        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74%" title="${esc(subText)}">${esc(subText)}</span>
+        ${m.status === "stale"
+          ? `<span class="stale-asof">${esc(t("stale"))} ${esc(m.as_of || "")}</span>`
+          : `<span style="flex-shrink:0">${esc(m.as_of || "")}</span>`}
       </div>
     `;
     grid.appendChild(card);
@@ -1598,8 +1947,8 @@ function buildMasterSeries() {
   if (!appData) return [];
   if (chartMode === "oil") {
     return [
-      { key: "brent", label: "布蘭特 Brent", color: "#00ff9d", unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.brent?.history, rangeDays) },
-      { key: "wti", label: "WTI 原油", color: "#ff9e00", unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.wti?.history, rangeDays) }
+      { key: "brent", label: t("brent"), color: "#00ff9d", unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.brent?.history, rangeDays) },
+      { key: "wti", label: t("wti"), color: "#ff9e00", unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.wti?.history, rangeDays) }
     ];
   }
   if (chartMode === "vix") {
@@ -1616,23 +1965,23 @@ function buildMasterSeries() {
   }
   if (chartMode === "metals") {
     return [
-      { key: "gold", label: "黃金 XAU", color: "#ffd700", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.gold?.history, rangeDays)) },
-      { key: "silver", label: "白銀 XAG", color: "#d8e6ff", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.silver?.history, rangeDays)) },
-      { key: "copper", label: "銅價 HG", color: "#ff6b35", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.copper?.history, rangeDays)) }
+      { key: "gold", label: t("gold"), color: "#ffd700", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.gold?.history, rangeDays)) },
+      { key: "silver", label: t("silver"), color: "#d8e6ff", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.silver?.history, rangeDays)) },
+      { key: "copper", label: t("copper"), color: "#ff6b35", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.copper?.history, rangeDays)) }
     ];
   }
   if (chartMode === "aaii") {
     const rawPts = sliceByDays(appData.metrics.aaii?.history, rangeDays);
     return [
-      { key: "aaii_bull", label: "看多 Bullish", color: "#00ff9d", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bullish })) },
-      { key: "aaii_bear", label: "看空 Bearish", color: "#ff2244", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bearish })) },
-      { key: "aaii_spread", label: "多空差 Spread", color: "#ffb800", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.value })) }
+      { key: "aaii_bull", label: t("bull"), color: "#00ff9d", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bullish })) },
+      { key: "aaii_bear", label: t("bear"), color: "#ff2244", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bearish })) },
+      { key: "aaii_spread", label: t("spread"), color: "#ffb800", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.value })) }
     ];
   }
   const m = appData.metrics[selectedKey];
   if (!m) return [];
   return [
-    { key: selectedKey, label: m.name_zh, color: m.color || "#00f5ff", unit: m.unit, decimals: m.decimals ?? 2, pts: sliceByDays(m.history, rangeDays) }
+    { key: selectedKey, label: metricName(m), color: m.color || "#00f5ff", unit: m.unit, decimals: m.decimals ?? 2, pts: sliceByDays(m.history, rangeDays) }
   ];
 }
 
@@ -1915,7 +2264,7 @@ setInterval(() => fetchData(false), 5 * 60 * 1000);
 // Slow-Drifting Pink Breathing-Light Sakura Petals
 function toggleSakura() {
   sakuraEnabled = !sakuraEnabled;
-  document.getElementById("btn-sakura").textContent = sakuraEnabled ? "❀ 櫻花呼吸燈: 開" : "❀ 櫻花呼吸燈: 關";
+  document.getElementById("btn-sakura").textContent = sakuraEnabled ? t("sakuraOn") : t("sakuraOff");
   const c = document.getElementById("sakura-canvas");
   if (!sakuraEnabled) {
     const ctx = c.getContext("2d");
@@ -2025,17 +2374,15 @@ function toggleSakura() {
 // Instant hydration from server-injected data
 const __INIT__ = /*__INITIAL_DATA__*/null;
 if (__INIT__ && __INIT__.payload) {
-  if (__INIT__.static_mode) {
-    isStaticMode = true;
-    const btn = document.getElementById("btn-refresh");
-    if (btn) btn.textContent = "⟳ 同步雲端";
-  }
+  if (__INIT__.static_mode) isStaticMode = true;
   appData = __INIT__.payload;
   nextRefreshTs = __INIT__.next_refresh_ts || (Date.now() / 1000 + 43200);
+  applyChrome();
   renderAll();
   // In static/PWA mode, also check data.json silently so cached home-screen apps stay fresh
   if (isStaticMode) fetchData(false);
 } else {
+  applyChrome();
   fetchData(false);
 }
 

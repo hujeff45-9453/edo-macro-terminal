@@ -33,7 +33,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Fetch 17 live market indicators & build PWA site
+      - name: Fetch live market indicators & build PWA site
         run: python build_static.py
 
       - name: Upload GitHub Pages artifact

@@ -1,6 +1,6 @@
 """
 Static Site & PWA Builder for GitHub Pages (Edo Macro Terminal)
-- Fetches all 17 live macro indicators via data_fetcher.py
+- Fetches live macro indicators via data_fetcher.py
 - Generates docs/index.html (pre-hydrated for instant frame-0 load)
 - Generates docs/data.json (for on-demand sync checks)
 - Generates docs/manifest.json, docs/sw.js, docs/icon.svg, docs/icon-192.png, docs/icon-512.png
@@ -75,7 +75,7 @@ ODA_MOKKO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"
 MANIFEST_JSON = {
     "name": "市場指標 // Macro Terminal",
     "short_name": "市場指標",
-    "description": "17 項即時宏觀金融與市場情緒指標看板（每 12 小時自動更新）",
+    "description": "即時宏觀金融、利率期貨與市場情緒指標看板（每 12 小時自動更新）",
     "start_url": "./",
     "scope": "./",
     "display": "standalone",
@@ -210,7 +210,7 @@ def _write_png(path: Path, size: int) -> None:
 
 def build() -> None:
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
-    print("[BuildStatic] Fetching all 17 live market indicators...")
+    print("[BuildStatic] Fetching live market indicators...")
     data: dict[str, Any] = fetch_all_metrics()
     now_ts = time.time()
 
