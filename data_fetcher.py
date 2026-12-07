@@ -316,35 +316,101 @@ def fetch_us_5y_cds() -> dict[str, Any]:
     }
 
 
-def fetch_fed_rate() -> dict[str, Any]:
-    url = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/120.json"
-    raw = json.loads(_http_get(url, timeout=15).decode("utf-8"))
+def _effr_chart_history(daily: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Change points of the rounded effective rate, plus the latest print.
+
+    A step that holds each point until the next date matches the daily series.
+    Two years of business days would be about 500 rows; the rate only moves
+    by a basis point on a handful of them.
+    """
+    if not daily:
+        return []
+    out = [daily[0]]
+    for point in daily[1:]:
+        prev = out[-1]
+        if point["value"] != prev["value"] or point["high"] != prev["high"] or point["low"] != prev["low"]:
+            out.append(point)
+    if out[-1]["date"] != daily[-1]["date"]:
+        out.append(daily[-1])
+    return out
+
+
+def _nyfed_effr_daily(start: str, end: str) -> list[dict[str, Any]]:
+    url = (
+        "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json"
+        f"?startDate={start}&endDate={end}"
+    )
+    raw = json.loads(_http_get(url, timeout=20).decode("utf-8"))
     rates = raw.get("refRates") or []
     if not rates:
         raise ValueError("Empty NY Fed EFFR response")
-
-    history: list[dict[str, Any]] = []
+    daily: list[dict[str, Any]] = []
     for r in reversed(rates):
         dt = r.get("effectiveDate")
         val = r.get("percentRate")
         if dt is None or val is None:
             continue
         v = round(float(val), 2)
-        history.append({
+        daily.append({
             "date": dt,
             "value": v,
             "high": float(r.get("targetRateTo") or v),
             "low": float(r.get("targetRateFrom") or v),
         })
+    daily.sort(key=lambda p: p["date"])
+    return daily
 
-    latest = rates[0]
-    effr = float(latest["percentRate"])
-    target_low = latest.get("targetRateFrom")
-    target_high = latest.get("targetRateTo")
-    prev_effr = history[-2]["value"] if len(history) >= 2 else effr
+
+def _fred_dff_daily(start: str) -> list[dict[str, Any]]:
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF&cosd={start}"
+    text = _http_get(url, timeout=25, user_agent=None).decode("utf-8-sig", "ignore")
+    rows = list(csv.reader(io.StringIO(text)))
+    if len(rows) < 2 or "DFF" not in {h.strip() for h in rows[0]}:
+        raise ValueError("FRED DFF CSV was not an EFFR series")
+    daily: list[dict[str, Any]] = []
+    for row in rows[1:]:
+        if len(row) < 2:
+            continue
+        raw_val = row[1].strip()
+        if not raw_val or raw_val == ".":
+            continue
+        try:
+            v = round(float(raw_val), 2)
+        except ValueError:
+            continue
+        daily.append({"date": row[0].strip(), "value": v, "high": v, "low": v})
+    if not daily:
+        raise ValueError("FRED DFF had no observations")
+    return daily
+
+
+def fetch_fed_rate() -> dict[str, Any]:
+    end = datetime.now(timezone.utc).date()
+    start = (end - timedelta(days=800)).isoformat()
+    try:
+        daily = _nyfed_effr_daily(start, end.isoformat())
+        source = "Federal Reserve Bank of New York"
+    except Exception:
+        daily = _fred_dff_daily(start)
+        source = "FRED DFF (EFFR)"
+    if len(daily) < 2:
+        raise ValueError("EFFR history was too short")
+    span_days = (
+        datetime.strptime(daily[-1]["date"], "%Y-%m-%d").date()
+        - datetime.strptime(daily[0]["date"], "%Y-%m-%d").date()
+    ).days
+    if span_days < 700:
+        raise ValueError(f"EFFR history spans {span_days} days, wanted at least 2 years")
+
+    history = _effr_chart_history(daily)
+    latest = daily[-1]
+    effr = float(latest["value"])
+    target_low = latest["low"]
+    target_high = latest["high"]
+    prev_effr = float(daily[-2]["value"])
     change = effr - prev_effr
     change_pct = (change / prev_effr * 100.0) if prev_effr else 0.0
-    vals = [p["value"] for p in history]
+    vals = [p["value"] for p in daily]
     target_str = (
         f"{float(target_low):.2f}%–{float(target_high):.2f}%"
         if target_low is not None and target_high is not None
@@ -372,9 +438,10 @@ def fetch_fed_rate() -> dict[str, Any]:
         "change_pct": round(change_pct, 2),
         "high_period": round(max(vals), 2),
         "low_period": round(min(vals), 2),
-        "as_of": latest.get("effectiveDate", ""),
-        "source": "Federal Reserve Bank of New York",
+        "as_of": latest["date"],
+        "source": source,
         "status": "ok",
+        "chart_style": "step",
         "history": history,
     }
 
@@ -962,6 +1029,12 @@ _MONTH_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 # Second day of each meeting, when the rate decision is announced.
 # 2027-10-26/27 is a strategy meeting with no policy decision, so it is omitted.
 _FOMC_DECISION_DATES = (
+    # Second day of each meeting, when the rate decision is announced.
+    # The new rate takes effect the following day. 2025-08-22 was a notation
+    # vote, not a policy meeting. 2027-10-26/27 is a strategy meeting.
+    "2024-12-18",
+    "2025-01-29", "2025-03-19", "2025-05-07", "2025-06-18",
+    "2025-07-30", "2025-09-17", "2025-10-29", "2025-12-10",
     "2026-01-28", "2026-03-18", "2026-04-29", "2026-06-17",
     "2026-07-29", "2026-09-16", "2026-10-28", "2026-12-09",
     "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
