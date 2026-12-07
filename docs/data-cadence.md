@@ -43,7 +43,7 @@ the page.
 | silver | gold-api.com `XAG` plus Yahoo `SI=F` | Live | Same as gold | Same as WTI | 2026-12-06 |
 | copper | gold-api.com `HG` plus Yahoo `HG=F` | Live | Same as gold | Same as WTI | 2026-12-06 |
 
-`us2y` in that snapshot is 2026-12-03 while the Treasury file is normally up by Friday 18:00 ET. That row was behind. The catch-up poll treats an `as_of` older than the last session that should already be posted as due, so the next check fetches it again instead of waiting until the following evening.
+`us2y` in that snapshot is 2026-12-03. Checked again at 2026-12-07 03:02Z: the Treasury year CSV, the Treasury XML feed, FRED `DGS2`, and the H.15 table all still ended on 2026-12-03. Friday was a normal trading day (SIFMA did not close it). The fetch keeps those official rows and appends the missing session from CNBC's US2Y daily bar (Tradeweb on-the-run), which already had 4.806 for 2026-12-04. It does not overwrite a Treasury close. On the overlapping day, Dec 3, CNBC printed 4.862 against Treasury's 4.86.
 
 `^TNX` is not the Treasury constant-maturity 10-year. That official 10-year is on the same daily CSV as `us2y` (by about 18:00 ET). The card is the CBOE/Yahoo index, which moves through the cash session, so it is refreshed as a live quote. `us2y` stays the official daily close.
 

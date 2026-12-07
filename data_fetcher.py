@@ -40,11 +40,19 @@ import re
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from refresh_plan import LIVE_KEYS, ORDER, annotate, et_day_from_unix, metrics_of
+from refresh_plan import (
+    LIVE_KEYS,
+    ORDER,
+    annotate,
+    et_day_from_unix,
+    is_trading_day,
+    last_published_trading_day,
+    metrics_of,
+)
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -1040,7 +1048,7 @@ def _yield_metric(
     }
 
 
-def _fetch_us_2y_fred() -> dict[str, Any]:
+def _fred_dgs2_points() -> list[tuple[str, float]]:
     start = (datetime.now(timezone.utc).date() - timedelta(days=400)).isoformat()
     url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2&cosd={start}"
     # A browser User-Agent makes this endpoint stall. Omit it.
@@ -1061,26 +1069,118 @@ def _fetch_us_2y_fred() -> dict[str, Any]:
             continue
     if not points:
         raise ValueError("FRED DGS2 had no observations")
-    return _yield_metric(points, symbol="DGS2", source="FRED DGS2 (H.15)")
+    return points
+
+
+def _cnbc_us2y_closes() -> list[tuple[str, float]]:
+    """On-the-run 2-year yield closes from CNBC/Tradeweb.
+
+    The Treasury par curve and FRED DGS2 can lag a session. On 2026-12-07 both
+    still ended on 2026-12-03 while this daily bar for 2026-12-04 was already
+    4.806. The stamp's first eight digits are the New York session date.
+    """
+    today = datetime.now(timezone.utc).date()
+    start = (today - timedelta(days=45)).strftime("%Y%m%d")
+    end = (today + timedelta(days=2)).strftime("%Y%m%d")
+    url = (
+        "https://ts-api.cnbc.com/harmony/app/bars/US2Y/1D/"
+        f"{start}000000/{end}235959/adjusted/GMT.json"
+    )
+    raw = json.loads(_http_get(url, timeout=15).decode("utf-8", "ignore"))
+    bars = ((raw.get("barData") or {}).get("priceBars")) or []
+    out: list[tuple[str, float]] = []
+    for bar in bars:
+        stamp = str(bar.get("tradeTime") or "")
+        if len(stamp) < 8 or bar.get("close") in (None, ""):
+            continue
+        try:
+            day = datetime.strptime(stamp[:8], "%Y%m%d").date().isoformat()
+            close = float(bar["close"])
+        except ValueError:
+            continue
+        out.append((day, close))
+    if not out:
+        raise ValueError("CNBC US2Y returned no closes")
+    return out
+
+
+def _fill_missing_closes(
+    points: list[tuple[str, float]],
+    extra: list[tuple[str, float]],
+    through: str,
+) -> tuple[list[tuple[str, float]], list[str]]:
+    """Keep every official close. Append later trading-day closes up to ``through``."""
+    latest = max((day for day, _ in points), default="")
+    by_day: dict[str, float] = {}
+    for day, close in extra:
+        by_day[day] = close
+    merged = list(points)
+    seen = {day for day, _ in points}
+    filled: list[str] = []
+    for day in sorted(by_day):
+        if day <= latest or day > through or day in seen:
+            continue
+        try:
+            session = date.fromisoformat(day)
+        except ValueError:
+            continue
+        if not is_trading_day(session):
+            continue
+        close = by_day[day]
+        if not 0.0 < close < 25.0:
+            continue
+        merged.append((day, close))
+        seen.add(day)
+        filled.append(day)
+    return merged, filled
 
 
 def fetch_us_2y() -> dict[str, Any]:
-    """Daily close of the US 2-year Treasury constant-maturity yield."""
-    today = datetime.now(timezone.utc).date()
+    """Daily close of the US 2-year yield.
+
+    Treasury's par curve is the series. When that file (and FRED) stop short of
+    the last session that should already be closed, the missing sessions are
+    the CNBC/Tradeweb on-the-run closes. Official rows are not replaced.
+    """
+    now = datetime.now(timezone.utc)
     points: list[tuple[str, float]] = []
     errors: list[str] = []
-    for year in (today.year, today.year - 1):
+    source = "U.S. Treasury Daily Yield Curve"
+    symbol = "US2Y"
+    for year in (now.year, now.year - 1):
         try:
             points.extend(_treasury_2y_year(year))
         except Exception as exc:
             errors.append(f"{year}: {exc}")
-    if points:
-        return _yield_metric(points, symbol="US2Y", source="U.S. Treasury Daily Yield Curve")
+    if not points:
+        try:
+            points = _fred_dgs2_points()
+            source = "FRED DGS2 (H.15)"
+            symbol = "DGS2"
+        except Exception as exc:
+            errors.append(f"FRED: {exc}")
+    through = last_published_trading_day(now).isoformat()
+    filled: list[str] = []
     try:
-        return _fetch_us_2y_fred()
-    except Exception as fred_exc:
-        detail = "; ".join(errors) if errors else "no treasury rows"
-        raise ValueError(f"US 2Y unavailable ({detail}; FRED: {fred_exc})") from fred_exc
+        extra = _cnbc_us2y_closes()
+        if not points:
+            points = [
+                (day, close)
+                for day, close in extra
+                if day <= through and is_trading_day(date.fromisoformat(day)) and 0.0 < close < 25.0
+            ]
+            source = "CNBC US2Y (Tradeweb)"
+            symbol = "US2Y"
+        else:
+            points, filled = _fill_missing_closes(points, extra, through)
+    except Exception as exc:
+        errors.append(f"CNBC: {exc}")
+    if not points:
+        detail = "; ".join(errors) if errors else "no rows"
+        raise ValueError(f"US 2Y unavailable ({detail})")
+    if filled:
+        source = f"{source} + CNBC US2Y for {', '.join(filled)} (official curve had not posted)"
+    return _yield_metric(points, symbol=symbol, source=source)
 
 
 def _yahoo_daily_bars(symbol: str, range_str: str = "6mo") -> tuple[dict[str, Any], list[dict[str, Any]]]:

@@ -5,11 +5,13 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
+from data_fetcher import _fill_missing_closes
 from refresh_plan import (
     CATCHUP_GAP,
     due_keys,
     is_due,
     iso_utc,
+    last_published_trading_day,
     next_poll_ts,
 )
 
@@ -157,6 +159,26 @@ class OfficialDueTests(unittest.TestCase):
         self.assertEqual(keys[0], "cds")
         self.assertIn("wti", keys)
         self.assertEqual(len(keys), 20)
+
+
+class Us2yGapTests(unittest.TestCase):
+    def test_sunday_night_expects_friday_close(self):
+        # 2026-12-07 03:02 UTC is Sunday 22:02 ET. Friday's close should exist.
+        now = datetime(2026, 12, 7, 3, 2, tzinfo=UTC)
+        self.assertEqual(last_published_trading_day(now).isoformat(), "2026-12-04")
+
+    def test_fill_appends_friday_and_keeps_the_treasury_close(self):
+        points = [("2026-12-02", 4.86), ("2026-12-03", 4.86)]
+        extra = [
+            ("2026-12-03", 4.862),
+            ("2026-12-04", 4.806),
+            ("2026-12-05", 4.80),
+            ("2026-12-07", 4.81),
+        ]
+        merged, filled = _fill_missing_closes(points, extra, "2026-12-04")
+        self.assertEqual(filled, ["2026-12-04"])
+        self.assertEqual(dict(merged)["2026-12-03"], 4.86)
+        self.assertAlmostEqual(dict(merged)["2026-12-04"], 4.806)
 
 
 if __name__ == "__main__":
