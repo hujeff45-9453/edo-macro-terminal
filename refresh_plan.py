@@ -99,7 +99,9 @@ SPECS: dict[str, Spec] = {
     "vix": Spec("live", "vix", yahoo="^VIX"),
     "vix3m": Spec("live", "vix", yahoo="^VIX3M"),
     "zq": Spec("live", "globex"),
-    "sr3": Spec("live", "globex"),
+    # Headline is the daily SOFR−IORB spread. The SR3 contract strip is still
+    # attached to the metric, but the quote itself is not an intraday print.
+    "sr3": Spec("daily"),
     # Yahoo ^TNX (CBOE 10-year yield index) ticks through the cash session.
     # The official Treasury CMT is a separate once-a-day print; us2y uses that.
     "us10y": Spec("live", "cash", yahoo="^TNX"),
@@ -301,6 +303,25 @@ def _status_us2y(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     return behind, in_window
 
 
+def _status_sofr(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    # SOFR for session D is published the next business morning at about 08:00 ET.
+    et = to_et(now)
+    as_of = str(metric.get("as_of") or "")
+    day = et.date()
+    published_today = is_trading_day(day) and (et.hour, et.minute) >= (8, 0)
+    if published_today:
+        pub_day = day
+    elif is_trading_day(day):
+        pub_day = previous_trading_day(day)
+    else:
+        pub_day = latest_trading_day(day)
+    guaranteed = previous_trading_day(pub_day)
+    behind = as_of < guaranteed.isoformat()
+    releasing = previous_trading_day(day) if is_trading_day(day) else guaranteed
+    in_window = _window(et, 7 * 60 + 50, 11 * 60, releasing, as_of)
+    return behind, in_window
+
+
 def _status_fed(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     # EFFR for session D is published the next business morning ~09:00 ET.
     et = to_et(now)
@@ -436,6 +457,7 @@ def _status_insider(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
 _STATUS = {
     "us2y": _status_us2y,
     "fed": _status_fed,
+    "sr3": _status_sofr,
     "cboe_pcr": _status_cboe,
     "cds": _status_cds,
     "aaii": _status_aaii,
