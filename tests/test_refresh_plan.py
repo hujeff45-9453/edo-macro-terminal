@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from data_fetcher import _effr_chart_history, _fill_missing_closes
+from data_fetcher import _effr_chart_history, _fill_missing_closes, build_sofr_iorb_history
 from refresh_plan import (
     CATCHUP_GAP,
     due_keys,
@@ -176,6 +176,41 @@ class EffrHistoryTests(unittest.TestCase):
         self.assertEqual(steps[-1]["value"], 3.89)
         self.assertEqual(max(p["value"] for p in steps), max(p["value"] for p in daily))
         self.assertEqual(min(p["value"] for p in steps), min(p["value"] for p in daily))
+
+
+class SofrSpreadTests(unittest.TestCase):
+    def test_spread_uses_the_iorb_in_effect_that_day(self):
+        sofr = [
+            ("2025-12-10", 3.70),
+            ("2025-12-11", 3.64),
+            ("2026-12-01", 4.02),
+            ("2026-12-02", 3.99),
+            ("2026-12-03", 3.93),
+        ]
+        iorb = [
+            ("2025-10-30", 3.90),
+            ("2025-12-11", 3.65),
+            ("2026-09-17", 3.90),
+        ]
+        hist = build_sofr_iorb_history(sofr, iorb)
+        by_day = {p["date"]: p for p in hist}
+        # Dec 10 is still the old IORB; the cut is effective Dec 11.
+        self.assertEqual(by_day["2025-12-10"]["iorb"], 3.90)
+        self.assertAlmostEqual(by_day["2025-12-10"]["value"], -20.0)
+        self.assertEqual(by_day["2025-12-11"]["iorb"], 3.65)
+        self.assertAlmostEqual(by_day["2025-12-11"]["value"], -1.0)
+        self.assertAlmostEqual(by_day["2026-12-01"]["value"], 12.0)
+        self.assertAlmostEqual(by_day["2026-12-02"]["value"], 9.0)
+        self.assertAlmostEqual(by_day["2026-12-03"]["value"], 3.0)
+
+    def test_sofr_not_due_on_sunday_when_thursday_is_in_hand(self):
+        # 2026-12-07 03:02 UTC is Sunday 22:02 ET. Friday's SOFR prints Monday ~08:00.
+        now = datetime(2026, 12, 7, 3, 2, tzinfo=UTC)
+        self.assertFalse(is_due("sr3", {"as_of": "2026-12-03", "value": 3.0}, now, {}))
+
+    def test_sofr_due_monday_after_the_0800_print(self):
+        now = datetime(2026, 12, 7, 13, 10, tzinfo=UTC)  # 08:10 ET
+        self.assertTrue(is_due("sr3", {"as_of": "2026-12-03", "value": 3.0}, now, {}))
 
 
 class Us2yGapTests(unittest.TestCase):

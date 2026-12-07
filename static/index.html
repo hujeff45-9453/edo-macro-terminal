@@ -579,6 +579,17 @@ try {
     text-overflow: ellipsis;
   }
   .card-foot span:last-child { flex-shrink: 0; }
+  .card-curve {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: #9aa6c4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: -2px;
+  }
+  .metric-card.is-stress .card-val { color: #ffd0d8; text-shadow: 0 0 12px rgba(255, 34, 68, 0.85); }
+  .metric-card.is-spread .sparkline-canvas { height: 42px; }
 
   /* Expanded Stock Window Modal (點擊任一視窗後放大彈出) */
   .modal-backdrop {
@@ -1490,8 +1501,8 @@ const METRIC_NOTES = {
     en: "CBOT 30-day fed funds futures (ZQ). The quote is 100 minus the expected average EFFR for that contract month, so the implied rate is 100 − price. The card is the front month; later months are in the detail."
   },
   sr3: {
-    zh: "CME 三個月 SOFR 期貨 (SR3)。合約價格同樣是 100 減去參考期間的預期 SOFR，隱含利率 = 100 − 價格。近月加上後面幾個合約月用來讀短期利率曲線。",
-    en: "CME 3-month SOFR futures (SR3). The price is 100 minus expected SOFR over the reference period, so the implied rate is 100 − price. The front month plus the next contracts are the short-rate curve."
+    zh: "SOFR 減去 IORB，單位是基點。正利差代表擔保資金比準備金利率更貴，是融資偏緊的訊號。SOFR 約於次一營業日早上 8:00（美東）公布前一營業日利率；IORB 在 FOMC 決議的次日生效。圖上的 0 是 IORB，紅線是高於 IORB 的日子。下方是 CME 三個月 SOFR 期貨（SR3）各月隱含利率。",
+    en: "SOFR minus IORB, in basis points. A positive spread means secured funding is richer than interest on reserve balances, a sign of funding stress. SOFR for a business day is published around 8:00 a.m. ET the next business morning. IORB steps the day after an FOMC decision. Zero on the chart is IORB; the red line is the days SOFR traded above it. The strip underneath is the CME 3-month SOFR futures (SR3) implied rates."
   },
   wti: {
     zh: "西德州中級原油 (WTI) 是北美基準油價，直接牽動美國汽油通膨與 CPI 基期走勢。",
@@ -1680,7 +1691,7 @@ const LIVE_FALLBACK = {
   vix: { cadence: "live", session: "vix", yahoo: "^VIX" },
   vix3m: { cadence: "live", session: "vix", yahoo: "^VIX3M" },
   zq: { cadence: "live", session: "globex" },
-  sr3: { cadence: "live", session: "globex" },
+  sr3: { cadence: "daily" },
   us10y: { cadence: "live", session: "cash", yahoo: "^TNX" },
   us2y: { cadence: "daily" },
   fed: { cadence: "daily" },
@@ -2156,7 +2167,7 @@ function openMetricModal(key) {
   selectedKey = key;
   chartMode = key === "aaii" ? "aaii" : "single";
   // Monthly / weekly series look best in ALL range immediately
-  const longSpanKeys = new Set(["margin_debt", "naaim", "insider_ratio", "bofa_bb", "aaii", "fed"]);
+  const longSpanKeys = new Set(["margin_debt", "naaim", "insider_ratio", "bofa_bb", "aaii", "fed", "sr3"]);
   rangeDays = longSpanKeys.has(key) ? 9999 : 90;
   document.querySelectorAll('.tab-btn[data-range]').forEach(b => {
     b.classList.toggle('active', Number(b.dataset.range) === rangeDays);
@@ -2295,8 +2306,8 @@ function renderInspector() {
   const cls = deltaClass(m.change);
   const sign = m.change > 0 ? "+" : "";
   dEl.className = `inspector-delta ${cls}`;
-  if (m.delta_unit === "pp") {
-    dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} pp ${t("vsPrior")}`;
+  if (m.delta_unit === "pp" || m.delta_unit === "bp") {
+    dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} ${m.delta_unit} ${t("vsPrior")}`;
   } else {
     dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} (${sign}${(m.change_pct || 0).toFixed(2)}%) ${t("vsPrior")}`;
   }
@@ -2347,7 +2358,10 @@ function renderCards() {
     if (!m) continue;
     if (activeCategory !== "all" && m.category !== activeCategory) continue;
     const card = document.createElement("div");
-    card.className = "metric-card" + (m.status === "stale" ? " is-stale" : "");
+    card.className = "metric-card"
+      + (m.status === "stale" ? " is-stale" : "")
+      + (m.chart_style === "spread" ? " is-spread" : "")
+      + (m.chart_style === "spread" && Number(m.value) > 0 ? " is-stress" : "");
     card.style.setProperty("--card-color", m.color || "#00f5ff");
     card.onclick = () => openMetricModal(key);
 
@@ -2370,9 +2384,12 @@ function renderCards() {
       : `<span class="card-val">${fmtVal(m, m.value)}</span><span class="card-unit">${m.unit}</span>`;
 
     const subText = metricSub(m);
-    const deltaLine2 = m.delta_unit === "pp"
-      ? `(${sign}${fmtVal(m, m.change)} pp)`
+    const deltaLine2 = (m.delta_unit === "pp" || m.delta_unit === "bp")
+      ? `(${sign}${fmtVal(m, m.change)} ${m.delta_unit})`
       : `${sign}${(m.change_pct || 0).toFixed(2)}%`;
+    const curveLine = (m.chart_style === "spread" && Array.isArray(m.contracts) && m.contracts.length)
+      ? (lang === "en" ? (m.futures_label_en || "") : (m.futures_label || ""))
+      : "";
 
     card.innerHTML = `
       <div class="top-glow-line"></div>
@@ -2391,6 +2408,7 @@ function renderCards() {
         </div>
       </div>
       <canvas class="sparkline-canvas" id="spark-${key}"></canvas>
+      ${curveLine ? `<div class="card-curve" title="${esc(curveLine)}">SR3 ${esc(curveLine)}</div>` : ""}
       <div class="card-foot">
         <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74%" title="${esc(subText)}">${esc(subText)}</span>
         <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge(key, m)}${m.status === "stale"
@@ -2399,7 +2417,7 @@ function renderCards() {
       </div>
     `;
     grid.appendChild(card);
-    drawSparkline(`spark-${key}`, m.history || [], m.color || "#00f5ff", m.chart_style === "step");
+    drawSparkline(`spark-${key}`, m.history || [], m.color || "#00f5ff", m.chart_style || "");
   }
 }
 
@@ -2418,10 +2436,12 @@ function normalizePct(pts) {
   return pts.map(p => ({ date: p.date, value: ((p.value - base) / base) * 100.0 }));
 }
 
-function drawSparkline(canvasId, history, color, step) {
+function drawSparkline(canvasId, history, color, style) {
   const canvas = document.getElementById(canvasId);
   if (!canvas || !history.length) return;
-  const pts = step ? history : (history.length <= 55 ? history : sliceByDays(history, 60));
+  const step = style === "step" || style === true;
+  const spread = style === "spread";
+  const pts = (step || spread) ? history : (history.length <= 55 ? history : sliceByDays(history, 60));
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth || 300;
   const h = canvas.clientHeight || 54;
@@ -2431,8 +2451,12 @@ function drawSparkline(canvasId, history, color, step) {
   ctx.scale(dpr, dpr);
 
   const vals = pts.map(p => p.value);
-  const minV = Math.min(...vals);
-  const maxV = Math.max(...vals);
+  let minV = Math.min(...vals);
+  let maxV = Math.max(...vals);
+  if (spread) {
+    minV = Math.min(minV, 0);
+    maxV = Math.max(maxV, 0);
+  }
   const span = (maxV - minV) || 1;
   const padY = 6;
 
@@ -2450,7 +2474,8 @@ function drawSparkline(canvasId, history, color, step) {
   } else {
     coords = pts.map((p, i) => ({
       x: (i / Math.max(1, pts.length - 1)) * (w - 4) + 2,
-      y: yOfSpark(p.value)
+      y: yOfSpark(p.value),
+      v: p.value
     }));
   }
 
@@ -2474,6 +2499,34 @@ function drawSparkline(canvasId, history, color, step) {
   coords.forEach((c, i) => i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y));
   ctx.stroke();
   ctx.restore();
+
+  if (spread) {
+    const y0 = yOfSpark(0);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(2, y0);
+    ctx.lineTo(w - 2, y0);
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = "#ff2244";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let drawing = false;
+    coords.forEach(c => {
+      if (c.v > 0) {
+        if (!drawing) { ctx.moveTo(c.x, c.y); drawing = true; }
+        else ctx.lineTo(c.x, c.y);
+      } else {
+        drawing = false;
+      }
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
 
   const last = coords[coords.length - 1];
   ctx.save();
@@ -2537,6 +2590,7 @@ function buildMasterSeries() {
       unit: m.unit,
       decimals: m.decimals ?? 2,
       step,
+      zeroLine: m.chart_style === "spread",
       pts: step ? sliceStep(m.history, rangeDays) : sliceByDays(m.history, rangeDays)
     }
   ];
@@ -2838,6 +2892,7 @@ function drawMasterChart() {
     }
     s.aligned.forEach(v => { if (v !== null) allVals.push(v); });
   });
+  if (masterSeriesList.some(s => s.zeroLine)) allVals.push(0);
 
   const rawMin = Math.min(...allVals);
   const rawMax = Math.max(...allVals);
@@ -2874,7 +2929,7 @@ function drawMasterChart() {
     ctx.fillText(v.toFixed(dec) + suffix, w - padR + 8, y);
   }
 
-  if (chartMode === "metals" && yMin < 0 && yMax > 0) {
+  if ((chartMode === "metals" || masterSeriesList.some(s => s.zeroLine)) && yMin < 0 && yMax > 0) {
     const y0 = yOf(0);
     ctx.save();
     ctx.setLineDash([4, 4]);
@@ -2886,6 +2941,10 @@ function drawMasterChart() {
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const labelCount = Math.min(6, dates.length);
+  const spanDays = dates.length > 1
+    ? (Date.parse(dates[dates.length - 1] + "T00:00:00Z") - Date.parse(dates[0] + "T00:00:00Z")) / 86400000
+    : 0;
+  const axisLabel = spanDays > 400 ? (d => d.slice(2, 7)) : (d => d.slice(5));
   for (let i = 0; i < labelCount; i++) {
     const idx = Math.round((i / Math.max(1, labelCount - 1)) * (dates.length - 1));
     const x = xOf(idx);
@@ -2895,7 +2954,7 @@ function drawMasterChart() {
     ctx.lineTo(x, padT + plotH);
     ctx.stroke();
     ctx.fillStyle = "#7a86a8";
-    ctx.fillText(dates[idx].slice(5), x, padT + plotH + 8);
+    ctx.fillText(axisLabel(dates[idx]), x, padT + plotH + 8);
   }
 
   if (masterSeriesList.length === 1) {
@@ -2939,6 +2998,31 @@ function drawMasterChart() {
     ctx.stroke();
     ctx.restore();
 
+    if (s.zeroLine) {
+      ctx.save();
+      ctx.strokeStyle = "#ff2244";
+      ctx.lineWidth = 2.6;
+      ctx.shadowColor = "#ff2244";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      let drawing = false;
+      validPts.forEach(p => {
+        if (p.v > 0) {
+          if (!drawing) { ctx.moveTo(p.x, p.y); drawing = true; }
+          else ctx.lineTo(p.x, p.y);
+        } else {
+          drawing = false;
+        }
+      });
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "#d7c07a";
+      ctx.font = "11px 'JetBrains Mono', Consolas, monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("0  IORB", padL + 6, yOf(0) - 2);
+    }
+
     const last = validPts[validPts.length - 1];
     ctx.save();
     ctx.shadowColor = s.color;
@@ -2949,7 +3033,7 @@ function drawMasterChart() {
     ctx.fill();
     ctx.restore();
 
-    const badgeTxt = last.v.toFixed(s.decimals) + (chartMode === "metals" ? "%" : "");
+    const badgeTxt = last.v.toFixed(s.decimals) + (chartMode === "metals" ? "%" : (s.zeroLine ? "bp" : ""));
     ctx.fillStyle = s.color;
     ctx.fillRect(w - padR + 4, last.y - 9, 62, 18);
     ctx.fillStyle = "#040408";
@@ -3085,7 +3169,7 @@ function drawMasterChart() {
     if (modalOpen) drawMasterChart();
     for (const k of appData.order) {
       const m = appData.metrics[k];
-      if (m && m.history) drawSparkline(`spark-${k}`, m.history, m.color || "#00f5ff", m.chart_style === "step");
+      if (m && m.history) drawSparkline(`spark-${k}`, m.history, m.color || "#00f5ff", m.chart_style || "");
     }
   });
 })();

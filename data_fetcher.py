@@ -7,7 +7,7 @@ Fetches live market data for:
    3. US 10Y Treasury Yield (^TNX via Yahoo Finance)
    4. FED Funds Rate & EFFR (Federal Reserve Bank of New York API)
    5. 30-day Fed Funds futures curve (CBOT ZQ via Yahoo Finance)
-   6. 3-month SOFR futures curve (CME SR3 via Yahoo Finance)
+   6. SOFR − IORB spread (NY Fed SOFR, FRED IORB); SR3 futures strip kept on the card
   [Energy & Metals]
    7. WTI Crude Oil (CL=F via Yahoo Finance)
    8. Brent Crude Oil (BZ=F via Yahoo Finance)
@@ -1405,6 +1405,11 @@ def fetch_futures_curve(
     prev = front["prev_implied_rate"] if front["prev_implied_rate"] is not None else current
     change = current - float(prev)
     change_pct = (change / float(prev) * 100.0) if prev else 0.0
+    # Yahoo's daily chart for SR3*.CME (and sometimes a new serial) returns a
+    # single timestamp that is only the latest quote. A one-point "history"
+    # draws as a dot and is not a series, so drop stubs.
+    if len(history) < 5:
+        history = []
     vals = [p["value"] for p in history] or [current]
     curve = " · ".join(
         f"{int(c['contract_month'][5:7])}月 {c['implied_rate']:.4f}" for c in contracts
@@ -1439,6 +1444,173 @@ def fetch_futures_curve(
         "sub_label_en": f"Implied {curve_en}",
         "contracts": contracts,
         "history": history,
+    }
+
+
+def _sofr_points(start: str, end: str) -> list[tuple[str, float]]:
+    url = (
+        "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json"
+        f"?startDate={start}&endDate={end}"
+    )
+    raw = json.loads(_http_get(url, timeout=20).decode("utf-8"))
+    rates = raw.get("refRates") or []
+    points: list[tuple[str, float]] = []
+    for row in rates:
+        day = row.get("effectiveDate")
+        rate = row.get("percentRate")
+        if not day or rate is None:
+            continue
+        points.append((str(day), float(rate)))
+    if not points:
+        raise ValueError("Empty NY Fed SOFR response")
+    points.sort()
+    return points
+
+
+def _iorb_points(start: str) -> list[tuple[str, float]]:
+    """FRED IORB is a step: it changes on the FOMC effective date, the day
+    after the announcement, and then holds."""
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=IORB&cosd={start}"
+    text = _http_get(url, timeout=25, user_agent=None).decode("utf-8-sig", "ignore")
+    rows = list(csv.reader(io.StringIO(text)))
+    if len(rows) < 2 or "IORB" not in {h.strip() for h in rows[0]}:
+        raise ValueError("FRED IORB CSV was not a rate series")
+    points: list[tuple[str, float]] = []
+    for row in rows[1:]:
+        if len(row) < 2:
+            continue
+        raw_val = row[1].strip()
+        if not raw_val or raw_val == ".":
+            continue
+        try:
+            points.append((row[0].strip(), float(raw_val)))
+        except ValueError:
+            continue
+    if not points:
+        raise ValueError("FRED IORB had no observations")
+    points.sort()
+    return points
+
+
+def _rate_on_or_before(rows: list[tuple[str, float]], day: str) -> float | None:
+    found: float | None = None
+    for stamp, value in rows:
+        if stamp <= day:
+            found = value
+        else:
+            break
+    return found
+
+
+def build_sofr_iorb_history(
+    sofr: list[tuple[str, float]],
+    iorb: list[tuple[str, float]],
+) -> list[dict[str, Any]]:
+    """Daily spread in basis points. IORB is the rate in effect that day."""
+    history: list[dict[str, Any]] = []
+    for day, sofr_rate in sofr:
+        iorb_rate = _rate_on_or_before(iorb, day)
+        if iorb_rate is None:
+            continue
+        spread = round((sofr_rate - iorb_rate) * 100.0, 1)
+        history.append({
+            "date": day,
+            "value": spread,
+            "sofr": round(sofr_rate, 4),
+            "iorb": round(iorb_rate, 4),
+            "high": spread,
+            "low": spread,
+        })
+    return history
+
+
+def fetch_sr3() -> dict[str, Any]:
+    """SOFR minus IORB, in basis points, with the SR3 futures strip attached.
+
+    SOFR is the prior business day's rate, published around 08:00 ET.
+    IORB steps on the FOMC effective date. The futures curve stays on
+    ``contracts`` for the premarket read; Yahoo's SR3 chart is only the
+    latest quote, so that one-point stub is not used as the chart.
+    """
+    end = datetime.now(timezone.utc).date()
+    start = (end - timedelta(days=800)).isoformat()
+    history = build_sofr_iorb_history(_sofr_points(start, end.isoformat()), _iorb_points(start))
+    if len(history) < 2:
+        raise ValueError("SOFR−IORB history was empty")
+    span_days = (
+        datetime.strptime(history[-1]["date"], "%Y-%m-%d").date()
+        - datetime.strptime(history[0]["date"], "%Y-%m-%d").date()
+    ).days
+    if span_days < 360:
+        raise ValueError(f"SOFR−IORB history spans {span_days} days, wanted at least 1 year")
+
+    latest = history[-1]
+    prev = history[-2]
+    spread = float(latest["value"])
+    prev_spread = float(prev["value"])
+    change = round(spread - prev_spread, 1)
+    vals = [p["value"] for p in history]
+    sign = "+" if spread > 0 else ""
+    contracts: list[dict[str, Any]] = []
+    front_symbol = "SR3"
+    front_price = None
+    front_implied = None
+    futures_as_of = None
+    try:
+        curve = fetch_futures_curve(
+            "SR3", "CME", "sr3",
+            "SOFR−IORB 利差", "SOFR−IORB SPREAD", "差", "#818cf8",
+            "Yahoo Finance (CME SR3)",
+        )
+        contracts = curve.get("contracts") or []
+        front_symbol = curve.get("symbol") or front_symbol
+        front_price = curve.get("price")
+        front_implied = curve.get("implied_rate")
+        futures_as_of = curve.get("as_of")
+    except Exception:
+        contracts = []
+
+    curve_zh = " · ".join(
+        f"{int(c['contract_month'][5:7])}月 {c['implied_rate']:.2f}%" for c in contracts
+    )
+    curve_en = " · ".join(
+        f"{_MONTH_EN[int(c['contract_month'][5:7]) - 1]} {c['implied_rate']:.2f}%" for c in contracts
+    )
+    return {
+        "key": "sr3",
+        "category": "rates",
+        "symbol": "SOFR-IORB",
+        "name_zh": "SOFR−IORB 利差",
+        "name_en": "SOFR−IORB SPREAD",
+        "kanji": "差",
+        "unit": "bp",
+        "decimals": 1,
+        "color": "#818cf8",
+        "value": spread,
+        "display_override": f"{sign}{spread:.1f} bp",
+        "sofr": latest["sofr"],
+        "iorb": latest["iorb"],
+        "spread_bp": spread,
+        "sub_label": f"SOFR {latest['sofr']:.2f}% · IORB {latest['iorb']:.2f}%",
+        "sub_label_en": f"SOFR {latest['sofr']:.2f}% · IORB {latest['iorb']:.2f}%",
+        "futures_label": curve_zh,
+        "futures_label_en": curve_en,
+        "prev_value": prev_spread,
+        "change": change,
+        "change_pct": change,
+        "delta_unit": "bp",
+        "high_period": round(max(vals), 1),
+        "low_period": round(min(vals), 1),
+        "as_of": latest["date"],
+        "source": "NY Fed SOFR − FRED IORB",
+        "status": "ok",
+        "chart_style": "spread",
+        "history": history,
+        "contracts": contracts,
+        "price": front_price,
+        "implied_rate": front_implied,
+        "futures_symbol": front_symbol,
+        "futures_as_of": futures_as_of,
     }
 
 
@@ -1526,11 +1698,7 @@ def _tasks(prev_metrics: dict[str, Any]) -> dict[str, Any]:
             "30日聯邦基金期貨", "30D FED FUNDS FUTURES", "期", "#f59e0b",
             "Yahoo Finance (CBOT ZQ)",
         ),
-        "sr3": lambda: fetch_futures_curve(
-            "SR3", "CME", "sr3",
-            "三個月 SOFR 期貨", "3M SOFR FUTURES", "索", "#818cf8",
-            "Yahoo Finance (CME SR3)",
-        ),
+        "sr3": lambda: fetch_sr3(),
         "wti": lambda: fetch_yahoo_series(
             "CL=F", "wti", "commodities", "WTI 輕質原油", "WTI CRUDE OIL", "油", "USD", "#ff9e00", decimals=2
         ),
