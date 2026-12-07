@@ -1,29 +1,43 @@
-name: Auto-Update Macro Terminal (Every 12 Hours)
+name: Refresh macro data
 
 on:
   schedule:
-    # Runs every 12 hours: UTC 00:00 & 12:00 (Taiwan 08:00 & 20:00)
-    - cron: '0 0,12 * * *'
+    # Every 30 minutes, aligned with next_refresh_ts. GitHub may start a cron
+    # late or skip one; the next run still fetches anything whose as_of is behind.
+    - cron: '*/30 * * * *'
   push:
     branches: ['main']
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'full refreshes every metric (premarket). due refreshes only metrics that should have a new print.'
+        type: choice
+        default: full
+        options:
+          - full
+          - due
+      refresh_id:
+        description: 'Optional id copied into payload.refresh_id. Poll data.json until it matches. 1-80 chars: letters, digits, . _ : -'
+        required: false
+        type: string
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
+# Schedule, push, and dispatch do not share a queue, so a merge deploy cannot
+# cancel a pending poll and a poll cannot cancel the premarket full refresh.
 concurrency:
-  group: 'pages'
+  group: pages-${{ github.event_name == 'schedule' && 'schedule' || github.event_name }}
   cancel-in-progress: false
 
 jobs:
-  # upload-pages-artifact and deploy-pages must be separate jobs.
-  # actions/upload-artifact v4 does not make an artifact visible to
-  # later steps in the same job, so deploy-pages can list zero artifacts
-  # even after a successful upload.
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      skip: ${{ steps.gate.outputs.skip }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,16 +47,50 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Fetch live market indicators & build PWA site
+      # Remember when each official series was last attempted so a late source
+      # is retried on a 2 hour catch-up instead of every poll, without a deploy.
+      - name: Restore refresh attempt state
+        uses: actions/cache@v4
+        with:
+          path: refresh-state.json
+          key: refresh-state-${{ github.run_id }}
+          restore-keys: |
+            refresh-state-
+
+      - name: Download the data.json currently on Pages
+        run: |
+          repo="${GITHUB_REPOSITORY#*/}"
+          url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${repo}/data.json?t=$(date +%s)"
+          curl -fsSL -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$url" -o previous-data.json \
+            || rm -f previous-data.json
+
+      - name: Refresh metrics and build the site
+        env:
+          REFRESH_MODE: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode || 'full') || 'due' }}
+          REFRESH_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.refresh_id || '' }}
+          FORCE_SITE_BUILD: ${{ github.event_name == 'push' && '1' || '0' }}
+          PREVIOUS_DATA_PATH: previous-data.json
+          REFRESH_STATE_PATH: refresh-state.json
         run: python build_static.py
 
+      - name: Decide whether Pages needs a new deploy
+        id: gate
+        run: |
+          if [[ -f docs/.skip-deploy ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload GitHub Pages artifact
+        if: steps.gate.outputs.skip != 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: './docs'
 
   deploy:
     needs: build
+    if: needs.build.outputs.skip != 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

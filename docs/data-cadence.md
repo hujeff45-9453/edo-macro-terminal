@@ -1,0 +1,121 @@
+# Data cadence
+
+Checked 2026-12-07 against the publisher pages linked below and against the
+`data.json` then on GitHub Pages (`updated_at` **2026-12-07 06:06:33**
+Asia/Taipei, from the merge deploy at 22:06 UTC). Where a publisher does not
+print a clock time, the table says so.
+
+Times under **Taipei** use Eastern Standard Time (UTC−5), which is 13 hours
+behind Taipei. From the second Sunday in March through the first Sunday in
+November, Eastern Daylight Time is 12 hours behind Taipei. "ET" means
+`America/New_York`.
+
+The old site rebuilt everything on a 12-hour cron and set
+`next_refresh_ts = now + 12h`. The 06:06 Taipei deploy therefore advertised
+18:06 as the next update. GitHub's cron is best-effort: the 12:00 UTC run on
+2026-12-06 did not start until 19:57 UTC (run 47694600827), and the 00:00 UTC
+run on 2026-12-07 had not produced a deploy by 01:52 UTC. Globex had already
+reopened (Sunday 18:00 ET / Monday 07:00 Taipei) with Friday's WTI still on
+the page.
+
+## Snapshot in that data.json
+
+| Metric | Source the site reads | Cadence | Typical publish (ET) | Taipei (EST) | as_of in that file |
+| --- | --- | --- | --- | --- | --- |
+| wti | Yahoo Finance `CL=F` (CME WTI) | Live, Globex | Sun 18:00–Fri 17:00, halt 17:00–18:00 Mon–Thu | Mon 07:00–Sat 06:00, halt 06:00–07:00 Tue–Fri | 2026-12-04 |
+| brent | Yahoo Finance `BZ=F` (ICE Brent) | Live, same electronic window | Same window as WTI for the poll | Same as WTI | 2026-12-04 |
+| uso | Yahoo Finance `USO` (NYSE Arca) | Live, extended hours | Weekdays 04:00–20:00 | Weekdays 17:00–09:00+1 | 2026-12-04 |
+| us10y | Yahoo Finance `^TNX` (CBOE 10-year yield index) | Live during the cash session | Weekdays about 08:00–17:00 | Weekdays 21:00–06:00+1 | 2026-12-04 |
+| us2y | U.S. Treasury daily par yield curve CSV, FRED `DGS2` if that CSV fails | Daily official close | Quotes taken ~15:30. The CSV is usually up by 18:00. [Treasury methodology](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology) | By 07:00 the next calendar day | 2026-12-03 |
+| fed | NY Fed EFFR `markets.newyorkfed.org` | Daily, next morning | About 09:00 on the next business day, for the prior session. A same-day revision, if any, is about 14:30 and only when it moves more than 1 bp. [NY Fed](https://www.newyorkfed.org/markets/reference-rates/effr) | 22:00 the same calendar day | 2026-12-03 |
+| zq | Yahoo Finance CBOT 30-day fed funds futures | Live, Globex | Same Globex window as WTI | Same as WTI | 2026-12-04 |
+| sr3 | Yahoo Finance CME 3-month SOFR futures | Live, Globex | Same Globex window as WTI | Same as WTI | 2026-12-04 |
+| cds | WorldGovernmentBonds US 5-year sovereign CDS | Daily close | No clock is published. The series is one point per day; the poll treats a missing weekday as late after 22:00 ET | After 11:00 the next calendar day if it is still missing | 2026-12-06 |
+| vix | Yahoo Finance `^VIX` | Live while Cboe disseminates | Weekdays about 03:15–09:15 and 09:30–16:15 (Cboe VIX white paper: global trading hours plus the regular session) | 16:15–22:15 and 22:30–05:15+1 | 2026-12-04 |
+| vix3m | Yahoo Finance `^VIX3M` | Live, same windows as VIX | Cboe documents the 09:30–16:15 calculation clearly; this poll uses the same two windows as VIX | Same as VIX | 2026-12-04 |
+| cboe_pcr | Cboe daily options JSON, equity put/call | Daily close | The file is an end-of-day print, usually by 18:00 and often earlier. Intraday ratios exist on Cboe's site; this series is the daily file. [Cboe market statistics](https://www.cboe.com/markets/us/options/market-statistics/daily/) | By 07:00 the next calendar day | 2026-12-04 |
+| aaii | AAII sentiment survey table | Weekly | Voting is Thu 00:01–Wed 23:59 ET. Results are posted Thursday morning. AAII does not print a clock; one secondary writeup says 09:30. The table dates the row by the Wednesday the vote closed (this file's as_of is 2026-12-02, the Wednesday before the Thu Dec 3 release). [AAII](https://www.aaii.com/sentimentsurvey) | Thursday evening, about 21:00–01:00+1 | 2026-12-02 |
+| naaim | StockCharts `!NAAIM` (official naaim.org table is paid and was frozen at 2026-09-09) | Weekly | Managers report Wednesday's close. The number is released Thursday during the cash session, about 10:00; a holiday can slip it to Friday. StockCharts may stamp Thursday or Friday. [NAAIM FAQ](https://naaim.org/programs/naaim-exposure-index/faqs/), [StockCharts](https://chartschool.stockcharts.com/table-of-contents/index-and-market-indicator-catalog/decisionpoint-sentiment-indicators) | Thursday about 23:00, or Friday | 2026-12-04 |
+| bofa_bb | BofA Flow Show number as repeated by Google News RSS | Weekly, not monthly | The Flow Show is published Thursday evening through Friday morning ET. This feed is a news echo, so it can lag the note by a day and can miss a week. The 2026-11-20 point in the snapshot is behind the Dec 4 note. | Friday morning through Friday night | 2026-11-20 |
+| margin_debt | FINRA margin statistics via the thetrading.tools CSV | Monthly | FINRA publishes month M in the third week of M+1 (they say the third week; the mirror can be the same day or the next). No clock time. [FINRA](https://www.finra.org/rules-guidance/key-topics/margin-accounts/margin-statistics) | Same calendar dates | 2026-10 |
+| insider_ratio | GuruFocus USA overall insider buy/sell, via the Google News headline | Monthly | GuruFocus labels the series by month and says the current month can change daily on their own page. The free headline this site can read updates when that monthly label changes (snapshot 0.52 for 2026-12, matching GuruFocus on 2026-12-01). Intra-month revisions are not polled. [GuruFocus](https://www.gurufocus.com/economic_indicators/4359/insider-buysell-ratio-usa-overall-market) | First days of the month | 2026-12 |
+| gold | gold-api.com `XAU` spot, history shaped from Yahoo `GC=F` | Live, Globex / OTC | Same electronic window as WTI. Spot itself is quoted by gold-api around the clock while that market is open | Same as WTI | 2026-12-06 |
+| silver | gold-api.com `XAG` plus Yahoo `SI=F` | Live | Same as gold | Same as WTI | 2026-12-06 |
+| copper | gold-api.com `HG` plus Yahoo `HG=F` | Live | Same as gold | Same as WTI | 2026-12-06 |
+
+`us2y` in that snapshot is 2026-12-03 while the Treasury file is normally up by Friday 18:00 ET. That row was behind. The catch-up poll treats an `as_of` older than the last session that should already be posted as due, so the next check fetches it again instead of waiting until the following evening.
+
+`^TNX` is not the Treasury constant-maturity 10-year. That official 10-year is on the same daily CSV as `us2y` (by about 18:00 ET). The card is the CBOE/Yahoo index, which moves through the cash session, so it is refreshed as a live quote. `us2y` stays the official daily close.
+
+## How each group refreshes
+
+A workflow runs every 30 minutes (`*/30 * * * *`), on every push to `main`, and on `workflow_dispatch`. The 30-minute grid is fixed in UTC. `next_refresh_ts` is the next :00 or :30, not "12 hours after this deploy". A merge at 06:06 Taipei now points the countdown at 06:30, and it does not share a concurrency queue with the cron, so it cannot cancel a pending check.
+
+The job downloads the `data.json` already on Pages and fetches only the keys that are due. It deploys only when a value or `as_of` actually changes (or when the run is a full refresh, or a push that changed the page). A check that finds nothing writes nothing to Pages.
+
+Attempt times are kept in the Actions cache. Inside a source's publish window the next 30-minute run tries again. Outside that window, a series that is still behind is retried every 2 hours, so a skipped cron costs at most one extra slot rather than a full day. A failed fetch keeps the previous `value` and `as_of`.
+
+**Live** (`wti`, `brent`, `uso`, `gold`, `silver`, `copper`, `vix`, `vix3m`, `zq`, `sr3`, `us10y`). While that session is open, the poll takes a new snapshot if the last attempt is at least 50 minutes old, and deploys when the rounded price changed. One missed poll is picked up on the next, about 30 minutes later. When the session is closed the poll leaves the last print alone. The card badge is **即時 / LIVE** when the quote timestamp is under 20 minutes old and the session is open, and **收盤 / CLOSE** otherwise. `as_of` is the `America/New_York` calendar date of the quote, and `quote_ts` is the exchange timestamp in UTC. A new session is appended to `history` instead of being written over the previous day's bar.
+
+**Daily** (`us2y`, `fed`, `cds`, `cboe_pcr`). The poll starts before the usual publish time (Treasury from 15:30 ET, EFFR from 08:50 ET, Cboe from 17:30 ET, CDS from 16:00 ET) and keeps going until the print is the one that should already exist. After the window, a late file is retried every 2 hours.
+
+**Weekly** (`aaii`, `naaim`, `bofa_bb`). AAII is polled Thursday 08:00–16:30 ET until the Wednesday date advances. NAAIM is polled Thursday 09:30–16:30 and, if the week is still missing, Friday 09:30–16:30. BofA is polled Thursday 18:00 ET through Friday 20:00 ET, and any reading older than 8 days is retried every 2 hours because the news echo often lags.
+
+**Monthly** (`margin_debt`, `insider_ratio`). Margin debt is quiet until the 15th–25th, then the previous month is checked every 2 hours; from the 22nd that month is expected to be present. The insider ratio is checked every 2 hours until `as_of` is the current month, then left alone.
+
+Scheduled snapshots also pause on the NYSE holiday list in `refresh_plan.py`. The button does not.
+
+Keys under `payload.metrics` are unchanged. Each metric also carries `cadence`, `freshness` (`live`, `last_close`, or `official`), and, when we have them, `quote_ts`, `fetched_at`, `session`, `yahoo_symbol`, and `spot_code`. `payload.order`, `payload.derived` (`fomc_implied`, `vix_ratio`, the spreads), `value`, and `as_of` stay where they are. `payload.refresh_id` and `payload.updated_at` are how a caller tells a refresh finished.
+
+## The refresh button
+
+The button does not wait for GitHub. It asks the browser for the live symbols and leaves the official series on the last published print.
+
+Yahoo's chart host does not send `Access-Control-Allow-Origin`, so the page cannot call it directly. Two free proxies do, and both were answering on 2026-12-07 with that header set to the calling origin:
+
+1. `https://proxy.cors.dev/` in front of `https://query1.finance.yahoo.com/v7/finance/spark` (one request for every Yahoo symbol, including the ZQ and SR3 contracts already in `data.json`). No key. The operator's published limit is 600 requests per minute.
+2. `https://api.allorigins.win/raw?url=` if the first proxy fails.
+
+Spot gold, silver, and copper come straight from `https://api.gold-api.com/price/{XAU|XAG|HG}`, which sends `Access-Control-Allow-Origin: *`. No proxy and no key. If that call fails, the card keeps the previous spot and the button names the metal; it does not silently substitute the futures price.
+
+The button locks on the press: it is disabled, greyed, outlined, and a ring spins beside the label. It unlocks only after every live request has settled. A total failure is shown on the note under the button; a partial failure lists the keys and still applies the quotes that returned. The note includes the elapsed seconds.
+
+From this network on 2026-12-07, seven Yahoo charts in parallel through `proxy.cors.dev` returned in **0.29s**. In a headless Chromium session against the page, three presses in a row each finished in **0.1s** (the note under the button reads `即時報價已更新 · 0.1s`). A press whose fetches were held for 1.2s on purpose finished in **1.6s** and the button stayed locked the whole time, so the network portion of that run was about **0.4s**. Plan on **well under a second** when the proxies answer, and on the 6 second timeout only when the first proxy fails and the fallback has to run.
+
+That same browser check, with Globex open and the equity session closed, moved WTI from 83.15 (badge 收盤, as_of 2026-12-04) to 83.82 (badge 即時, as_of 2026-12-06), gold from 3795.15 to 3762.40, and the Brent−WTI spread from +$8.48 to +$8.57. USO stayed 138.58 and VIX stayed 21.67, both badged 收盤.
+
+While the button is locked, the 30-minute countdown and the background reload of `data.json` do not clear it or overwrite a newer quote.
+
+## Full refresh for the 08:32 ET premarket read
+
+`workflow_dispatch` on `.github/workflows/update-dashboard.yml` refetches every metric, deploys Pages, and writes the id you supply into both `refresh_id` and `payload.refresh_id`. `payload.refresh_mode` is `"full"`. `payload.updated_at` (Asia/Taipei, `YYYY-MM-DD HH:MM:SS`) moves forward even if a number happened to match. A push deploy does not do this: push uses mode `due` and will not adopt your id.
+
+The token needs permission to dispatch workflows on `hujeff45-9453/edo-macro-terminal` (`actions: write`). The call returns **204** with an empty body.
+
+```bash
+RID="premarket-$(date -u +%Y%m%dT%H%M%SZ)"
+BEFORE=$(curl -fsSL -H 'Cache-Control: no-cache' \
+  "https://hujeff45-9453.github.io/edo-macro-terminal/data.json?t=$(date +%s)" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["payload"]["updated_at"])')
+
+curl -fsSL -o /dev/null -w '%{http_code}\n' -X POST \
+  -H "Authorization: Bearer $GITHUB_TOKEN" \
+  -H "Accept: application/vnd.github+json" \
+  -H "X-GitHub-Api-Version: 2022-11-28" \
+  "https://api.github.com/repos/hujeff45-9453/edo-macro-terminal/actions/workflows/update-dashboard.yml/dispatches" \
+  -d "{\"ref\":\"main\",\"inputs\":{\"mode\":\"full\",\"refresh_id\":\"${RID}\"}}"
+
+# Poll until payload.refresh_id equals $RID. Cache-bust the URL.
+# Also require payload.updated_at to differ from $BEFORE.
+curl -fsSL -H 'Cache-Control: no-cache' \
+  "https://hujeff45-9453.github.io/edo-macro-terminal/data.json?t=$(date +%s)" \
+  | python3 -c 'import json,sys; p=json.load(sys.stdin)["payload"]; print(p["refresh_id"]); print(p["updated_at"]); print(p["refresh_mode"])'
+```
+
+`refresh_id` is 1–80 characters from `[A-Za-z0-9._:-]`. An id outside that set is ignored and the run generates `full-YYYYmmddTHHMMSSZ` instead, which is harder to match, so send a compliant id.
+
+Recent production runs of this same workflow (full fetch, artifact upload, Pages deploy) finished in about **25 seconds** once a runner started: run 47708008385 was build 10s + deploy 11s. Cron *start* times are the unreliable part and do not apply to `workflow_dispatch`. Poll for up to **3 minutes** to cover runner queue and Pages propagation. If the id is still absent, read the workflow run (`GET /repos/hujeff45-9453/edo-macro-terminal/actions/workflows/update-dashboard.yml/runs?event=workflow_dispatch&per_page=5`) before trusting `data.json`.
+
+EFFR for the previous business day is published around **09:00 ET**. A full refresh at **08:32 ET** on Monday still has Thursday's rate (Friday's rate posts Monday morning). Treasury's Friday close, the Cboe file, and the live quotes are already due at 08:32. Read EFFR again after 09:00 if that morning's print is required.
+
+`value` and `as_of` on each metric are still the fields to curl. Live prices from the full refresh are the snapshot taken during the job, with `quote_ts` beside them. The button on the page is a later, separate quote and does not rewrite `data.json`.

@@ -1,8 +1,8 @@
 """
 Edo Macro Terminal - Local Desktop Stock Window Server
-- Fetches all 7 live financial indicators immediately on startup
-- Automatically re-fetches every 12 hours (43,200 seconds) in a background thread
-- Supports on-demand manual refresh via /api/refresh
+- Fetches the macro board on startup
+- Re-checks the publish grid every 30 minutes and fetches only metrics that are due
+- /api/refresh still forces a full fetch; the page button updates live quotes in the browser
 - Launches in standalone desktop app window mode (Edge / Chrome --app)
 """
 
@@ -21,12 +21,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from data_fetcher import fetch_all_metrics, load_cache
+from datetime import datetime, timezone
 
-REFRESH_INTERVAL_SECONDS = 12 * 60 * 60  # 12 hours
+from data_fetcher import fetch_metrics, load_cache
+from refresh_plan import due_keys, iso_utc, next_poll_ts
+
+REFRESH_INTERVAL_SECONDS = 30 * 60
 STATIC_DIR = Path(__file__).parent / "static"
 
 _state_lock = threading.Lock()
+_check_state: dict[str, str] = {}
 _state: dict[str, Any] = {
     "data": None,
     "next_refresh_ts": 0.0,
@@ -34,17 +38,33 @@ _state: dict[str, Any] = {
 }
 
 
-def do_refresh() -> dict[str, Any]:
+def do_refresh(full: bool = False) -> dict[str, Any]:
     with _state_lock:
-        if _state["is_refreshing"] and _state["data"] is not None:
+        if _state["is_refreshing"] and _state["data"] is not None and not full:
             return _state["data"]
         _state["is_refreshing"] = True
+        current = _state["data"]
 
     try:
-        data = fetch_all_metrics()
+        now = datetime.now(timezone.utc)
+        if full or not current:
+            data = fetch_metrics(None, current)
+            touched = list((data.get("metrics") or {}).keys())
+        else:
+            keys = due_keys(current, now, _check_state)
+            if keys:
+                data = fetch_metrics(keys, current)
+                touched = keys
+            else:
+                data = current
+                touched = []
+        if touched:
+            stamp = iso_utc(now)
+            for key in touched:
+                _check_state[key] = stamp
         with _state_lock:
             _state["data"] = data
-            _state["next_refresh_ts"] = time.time() + REFRESH_INTERVAL_SECONDS
+            _state["next_refresh_ts"] = next_poll_ts(datetime.now(timezone.utc))
         return data
     finally:
         with _state_lock:
@@ -52,21 +72,21 @@ def do_refresh() -> dict[str, Any]:
 
 
 def scheduler_loop() -> None:
-    """Background daemon that refreshes live market data every 12 hours."""
+    """Background daemon. Checks the publish grid; fetches only metrics that are due."""
     while True:
         with _state_lock:
             wait_sec = max(5.0, _state["next_refresh_ts"] - time.time())
-        time.sleep(min(wait_sec, 60.0))
+        time.sleep(min(wait_sec, 30.0))
         with _state_lock:
             due = time.time() >= _state["next_refresh_ts"]
         if due:
             try:
-                print("[EdoTerminal] 12-hour scheduled refresh triggered...")
-                do_refresh()
+                print("[EdoTerminal] Scheduled cadence check...")
+                do_refresh(full=False)
             except Exception as exc:
                 print(f"[EdoTerminal] Scheduled refresh error: {exc}")
                 with _state_lock:
-                    _state["next_refresh_ts"] = time.time() + 300.0  # retry in 5 min
+                    _state["next_refresh_ts"] = time.time() + 300.0
 
 
 def get_payload() -> dict[str, Any]:
@@ -116,7 +136,7 @@ class TerminalHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/refresh":
-            do_refresh()
+            do_refresh(full=True)
             body = json.dumps(get_payload(), ensure_ascii=False).encode("utf-8")
             self._send_bytes(body, "application/json; charset=utf-8")
             return
@@ -126,7 +146,7 @@ class TerminalHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = self.path.split("?", 1)[0]
         if path == "/api/refresh":
-            do_refresh()
+            do_refresh(full=True)
             body = json.dumps(get_payload(), ensure_ascii=False).encode("utf-8")
             self._send_bytes(body, "application/json; charset=utf-8")
             return
@@ -179,11 +199,11 @@ def main() -> None:
 
     print("[EdoTerminal] Fetching live macro market data on startup...")
     try:
-        do_refresh()
+        do_refresh(full=True)
     except Exception as exc:
         print(f"[EdoTerminal] Initial refresh warning: {exc}")
         with _state_lock:
-            _state["next_refresh_ts"] = time.time() + REFRESH_INTERVAL_SECONDS
+            _state["next_refresh_ts"] = next_poll_ts(datetime.now(timezone.utc))
 
     t = threading.Thread(target=scheduler_loop, daemon=True)
     t.start()
@@ -191,7 +211,7 @@ def main() -> None:
     port = pick_port(18680)
     server = ThreadingHTTPServer(("127.0.0.1", port), TerminalHandler)
     url = f"http://127.0.0.1:{port}/"
-    print(f"[EdoTerminal] Running at {url} (Auto-refresh every 12 hours)")
+    print(f"[EdoTerminal] Running at {url} (checks the publish grid every 30 minutes)")
     print("[EdoTerminal] Press Ctrl+C to stop.")
 
     if not no_browser:

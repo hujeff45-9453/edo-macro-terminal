@@ -2,4 +2,6 @@ __pycache__/
 *.pyc
 cache.json
 data_cache.json
-docs/
+refresh-state.json
+docs/*
+!docs/data-cadence.md
