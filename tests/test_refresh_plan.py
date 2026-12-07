@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from data_fetcher import _fill_missing_closes
+from data_fetcher import _effr_chart_history, _fill_missing_closes
 from refresh_plan import (
     CATCHUP_GAP,
     due_keys,
@@ -159,6 +159,23 @@ class OfficialDueTests(unittest.TestCase):
         self.assertEqual(keys[0], "cds")
         self.assertIn("wti", keys)
         self.assertEqual(len(keys), 20)
+
+
+class EffrHistoryTests(unittest.TestCase):
+    def test_change_points_keep_the_step_and_the_latest_print(self):
+        daily = [
+            {"date": "2024-12-02", "value": 4.58, "high": 4.75, "low": 4.50},
+            {"date": "2024-12-03", "value": 4.58, "high": 4.75, "low": 4.50},
+            {"date": "2024-12-19", "value": 4.33, "high": 4.50, "low": 4.25},
+            {"date": "2024-12-20", "value": 4.33, "high": 4.50, "low": 4.25},
+            {"date": "2026-12-03", "value": 3.89, "high": 4.00, "low": 3.75},
+        ]
+        steps = _effr_chart_history(daily)
+        self.assertEqual([p["date"] for p in steps], ["2024-12-02", "2024-12-19", "2026-12-03"])
+        self.assertEqual(steps[0]["value"], 4.58)
+        self.assertEqual(steps[-1]["value"], 3.89)
+        self.assertEqual(max(p["value"] for p in steps), max(p["value"] for p in daily))
+        self.assertEqual(min(p["value"] for p in steps), min(p["value"] for p in daily))
 
 
 class Us2yGapTests(unittest.TestCase):
