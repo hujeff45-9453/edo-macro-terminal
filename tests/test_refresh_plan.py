@@ -1,0 +1,163 @@
+"""Clock and publish-window tests. No network."""
+
+from __future__ import annotations
+
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from refresh_plan import (
+    CATCHUP_GAP,
+    due_keys,
+    is_due,
+    iso_utc,
+    next_poll_ts,
+)
+
+UTC = timezone.utc
+
+
+def _at(year, month, day, hour, minute, tz=UTC):
+    return datetime(year, month, day, hour, minute, tzinfo=tz)
+
+
+class NextPollTests(unittest.TestCase):
+    def test_merge_at_0606_taipei_does_not_jump_twelve_hours(self):
+        # 2026-12-07 06:06:33 Asia/Taipei == 2026-12-06 22:06:33 UTC.
+        # The old code stored now+12h, which became 18:06 Taipei and skipped
+        # the morning window. The grid stays on the next :30.
+        now = datetime(2026, 12, 6, 22, 6, 33, tzinfo=UTC)
+        nxt = datetime.fromtimestamp(next_poll_ts(now), tz=UTC)
+        as_taipei = nxt.astimezone(timezone(timedelta(hours=8)))
+        self.assertEqual(as_taipei.strftime("%Y-%m-%d %H:%M"), "2026-12-07 06:30")
+        self.assertNotEqual(as_taipei.hour, 18)
+        self.assertGreater(next_poll_ts(now), now.timestamp())
+        self.assertEqual(next_poll_ts(now) % (30 * 60), 0)
+
+    def test_exact_boundary_moves_to_the_following_slot(self):
+        now = datetime(2026, 12, 7, 0, 0, tzinfo=UTC)
+        nxt = datetime.fromtimestamp(next_poll_ts(now), tz=UTC)
+        self.assertEqual(nxt.strftime("%H:%M"), "00:30")
+
+
+class LiveDueTests(unittest.TestCase):
+    def test_wti_due_after_globex_reopen_when_snapshot_is_old(self):
+        # Sunday 2026-12-06 20:52 ET, Globex has been open since 18:00.
+        now = _at(2026, 12, 7, 1, 52)
+        metric = {"key": "wti", "as_of": "2026-12-04", "value": 83.15}
+        self.assertTrue(is_due("wti", metric, now, {}))
+
+    def test_wti_not_due_when_fetched_recently(self):
+        now = _at(2026, 12, 7, 1, 52)
+        metric = {
+            "key": "wti",
+            "as_of": "2026-12-06",
+            "value": 84.07,
+            "fetched_at": iso_utc(now - timedelta(minutes=10)),
+        }
+        self.assertFalse(is_due("wti", metric, now, {}))
+
+    def test_wti_not_due_on_saturday(self):
+        now = _at(2026, 12, 5, 18, 0)
+        metric = {"key": "wti", "as_of": "2026-12-04", "value": 83.15}
+        self.assertFalse(is_due("wti", metric, now, {}))
+
+    def test_wti_closed_after_friday_settlement(self):
+        # Friday 2026-12-04 18:30 ET == 23:30 UTC. The week is over until Sunday 18:00.
+        now = _at(2026, 12, 4, 23, 30)
+        metric = {"key": "wti", "as_of": "2026-12-04", "value": 83.15}
+        self.assertFalse(is_due("wti", metric, now, {}))
+
+    def test_uso_and_vix_closed_sunday_evening(self):
+        now = _at(2026, 12, 7, 1, 52)
+        for key in ("uso", "vix", "vix3m", "us10y"):
+            self.assertFalse(
+                is_due(key, {"key": key, "as_of": "2026-12-04", "value": 1}, now, {}),
+                key,
+            )
+
+
+class OfficialDueTests(unittest.TestCase):
+    def test_effr_sunday_matches_the_thursday_print_already_published(self):
+        # Friday 09:00 ET publishes Thursday's rate. Sunday should not refetch.
+        now = _at(2026, 12, 7, 1, 52)
+        metric = {"as_of": "2026-12-03", "value": 3.89}
+        self.assertFalse(is_due("fed", metric, now, {}))
+
+    def test_effr_monday_morning_before_the_print_is_not_due(self):
+        # Monday 08:32 ET. Friday's EFFR is published at ~09:00.
+        now = _at(2026, 12, 7, 13, 32)  # 08:32 ET
+        metric = {"as_of": "2026-12-03", "value": 3.89}
+        self.assertFalse(is_due("fed", metric, now, {}))
+
+    def test_effr_monday_after_0900_catches_friday(self):
+        now = _at(2026, 12, 7, 15, 10)  # 10:10 ET
+        metric = {"as_of": "2026-12-03", "value": 3.89}
+        self.assertTrue(is_due("fed", metric, now, {}))
+
+    def test_treasury_sunday_is_behind_friday_but_backs_off_after_a_check(self):
+        now = _at(2026, 12, 7, 1, 52)
+        metric = {"as_of": "2026-12-03", "value": 4.86}
+        self.assertTrue(is_due("us2y", metric, now, {}))
+        state = {"us2y": iso_utc(now - timedelta(minutes=30))}
+        self.assertFalse(is_due("us2y", metric, now, state))
+        state = {"us2y": iso_utc(now - CATCHUP_GAP - timedelta(minutes=1))}
+        self.assertTrue(is_due("us2y", metric, now, state))
+
+    def test_treasury_not_due_once_friday_is_in_hand(self):
+        now = _at(2026, 12, 7, 1, 52)
+        metric = {"as_of": "2026-12-04", "value": 4.9}
+        self.assertFalse(is_due("us2y", metric, now, {}))
+
+    def test_aaii_current_week_is_not_due_on_monday(self):
+        now = _at(2026, 12, 7, 13, 32)
+        metric = {"as_of": "2026-12-02", "value": 8.0}
+        self.assertFalse(is_due("aaii", metric, now, {}))
+
+    def test_aaii_thursday_window_polls_for_the_new_week(self):
+        # Thursday 2026-12-10 09:00 ET.
+        now = _at(2026, 12, 10, 14, 0)
+        metric = {"as_of": "2026-12-02", "value": 8.0}
+        self.assertTrue(is_due("aaii", metric, now, {}))
+
+    def test_naaim_not_due_when_stockcharts_stamp_is_current(self):
+        now = _at(2026, 12, 7, 13, 32)
+        metric = {"as_of": "2026-12-04", "value": 48.6}
+        self.assertFalse(is_due("naaim", metric, now, {}))
+
+    def test_margin_october_is_current_on_dec_7(self):
+        now = _at(2026, 12, 7, 13, 32)
+        metric = {"as_of": "2026-10", "value": 1448.4}
+        self.assertFalse(is_due("margin_debt", metric, now, {}))
+
+    def test_margin_third_week_polls_for_november(self):
+        now = _at(2026, 12, 18, 15, 0)
+        metric = {"as_of": "2026-10", "value": 1448.4}
+        self.assertTrue(is_due("margin_debt", metric, now, {}))
+
+    def test_insider_current_month_is_not_due(self):
+        now = _at(2026, 12, 7, 13, 32)
+        metric = {"as_of": "2026-12", "value": 0.52}
+        self.assertFalse(is_due("insider_ratio", metric, now, {}))
+
+    def test_bofa_stale_reading_is_catch_up(self):
+        now = _at(2026, 12, 7, 13, 32)
+        metric = {"as_of": "2026-11-20", "value": 7.1}
+        self.assertTrue(is_due("bofa_bb", metric, now, {}))
+        state = {"bofa_bb": iso_utc(now - timedelta(minutes=15))}
+        self.assertFalse(is_due("bofa_bb", metric, now, state))
+
+    def test_cboe_friday_file_is_not_due_on_sunday(self):
+        now = _at(2026, 12, 7, 1, 52)
+        metric = {"as_of": "2026-12-04", "value": 0.64}
+        self.assertFalse(is_due("cboe_pcr", metric, now, {}))
+
+    def test_missing_metric_is_due(self):
+        now = _at(2026, 12, 7, 1, 52)
+        keys = due_keys({"payload": {"metrics": {}}}, now, {})
+        self.assertEqual(keys[0], "cds")
+        self.assertIn("wti", keys)
+        self.assertEqual(len(keys), 20)
+
+
+if __name__ == "__main__":
+    unittest.main()

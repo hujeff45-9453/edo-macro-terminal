@@ -29,6 +29,7 @@ Fetches live market data for:
 from __future__ import annotations
 
 import calendar
+import copy
 import csv
 import email.utils
 import html as html_lib
@@ -43,12 +44,20 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
 
+from refresh_plan import LIVE_KEYS, ORDER, annotate, et_day_from_unix, metrics_of
+
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 TZ_TAIPEI = timezone(timedelta(hours=8))
 CACHE_FILE = Path(__file__).parent / "cache.json"
+
+
+def _unix_to_iso(ts: Any) -> str | None:
+    if not isinstance(ts, (int, float)):
+        return None
+    return datetime.fromtimestamp(int(ts), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _http_get(
@@ -136,8 +145,19 @@ def fetch_yahoo_series(
 
     current = float(meta.get("regularMarketPrice") or history[-1]["value"])
     prev_close = history[-2]["value"] if len(history) >= 2 else current
-    if abs(history[-1]["value"] - current) > 1e-6:
-        history[-1]["value"] = round(current, decimals + 1)
+    quote_ts = _unix_to_iso(meta.get("regularMarketTime"))
+    quote_day = history[-1]["date"]
+    if meta.get("regularMarketTime"):
+        quote_day = et_day_from_unix(meta["regularMarketTime"])
+    rounded = round(current, decimals + 1)
+    # A new Globex session must not overwrite the previous day's bar. That was
+    # how a Sunday-evening price stayed labelled as Friday's close.
+    if quote_day == history[-1]["date"]:
+        if abs(history[-1]["value"] - current) > 1e-6:
+            history[-1]["value"] = rounded
+    elif quote_day > history[-1]["date"]:
+        prev_close = history[-1]["value"]
+        history.append({"date": quote_day, "value": rounded, "high": rounded, "low": rounded})
 
     change = current - prev_close
     change_pct = (change / prev_close * 100.0) if prev_close else 0.0
@@ -159,7 +179,9 @@ def fetch_yahoo_series(
         "change_pct": round(change_pct, 2),
         "high_period": round(max(vals), decimals),
         "low_period": round(min(vals), decimals),
-        "as_of": history[-1]["date"],
+        "as_of": quote_day,
+        "quote_ts": quote_ts,
+        "market_state": meta.get("marketState"),
         "source": f"Yahoo Finance ({symbol})",
         "status": "ok",
         "history": history,
@@ -187,6 +209,7 @@ def fetch_spot_metal(
         if spot_raw.get("price") is not None:
             spot_price = float(spot_raw["price"])
             if spot_raw.get("updatedAt"):
+                base["quote_ts"] = str(spot_raw["updatedAt"])
                 spot_date = str(spot_raw["updatedAt"])[:10]
     except Exception:
         spot_price = None
@@ -1100,8 +1123,21 @@ def _yahoo_daily_bars(symbol: str, range_str: str = "6mo") -> tuple[dict[str, An
     if not bars:
         raise ValueError(f"Empty Yahoo history for {symbol}")
     live = meta.get("regularMarketPrice")
-    if live is not None:
-        bars[-1]["close"] = float(live)
+    if live is not None and bars:
+        day = bars[-1]["date"]
+        if meta.get("regularMarketTime"):
+            day = et_day_from_unix(meta["regularMarketTime"])
+        price = float(live)
+        if day == bars[-1]["date"]:
+            bars[-1]["close"] = price
+        elif day > bars[-1]["date"]:
+            bars.append({
+                "date": day,
+                "close": price,
+                "high": price,
+                "low": price,
+                "volume": meta.get("regularMarketVolume"),
+            })
     return meta, bars
 
 
@@ -1159,6 +1195,8 @@ def fetch_futures_curve(
             "price": price,
             "implied_rate": round(100.0 - price, 4),
             "as_of": bars[-1]["date"],
+            "quote_ts": _unix_to_iso(meta.get("regularMarketTime")),
+            "market_state": meta.get("marketState"),
             "prev_price": prev_price,
             "prev_implied_rate": round(100.0 - prev_price, 4) if prev_price is not None else None,
             "volume": int(volume) if isinstance(volume, (int, float)) else None,
@@ -1220,6 +1258,8 @@ def fetch_futures_curve(
         "high_period": round(max(vals), 4),
         "low_period": round(min(vals), 4),
         "as_of": front["as_of"],
+        "quote_ts": front.get("quote_ts"),
+        "market_state": front.get("market_state"),
         "source": source,
         "status": "ok",
         "sub_label": f"隱含利率 {curve}",
@@ -1300,12 +1340,8 @@ def save_cache(payload: dict[str, Any]) -> None:
         pass
 
 
-def fetch_all_metrics() -> dict[str, Any]:
-    """Fetch every indicator in parallel, preserving cached values on partial failure."""
-    previous = load_cache() or {}
-    prev_metrics: dict[str, Any] = previous.get("metrics", {})
-
-    tasks = {
+def _tasks(prev_metrics: dict[str, Any]) -> dict[str, Any]:
+    return {
         "cds": lambda: fetch_us_5y_cds(),
         "us2y": lambda: fetch_us_2y(),
         "us10y": lambda: fetch_yahoo_series(
@@ -1354,30 +1390,8 @@ def fetch_all_metrics() -> dict[str, Any]:
         "bofa_bb": lambda: fetch_bofa_bull_bear(prev_metrics.get("bofa_bb")),
     }
 
-    metrics: dict[str, Any] = {}
-    errors: dict[str, str] = {}
 
-    with ThreadPoolExecutor(max_workers=12) as ex:
-        fut_map = {ex.submit(fn): key for key, fn in tasks.items()}
-        for fut in as_completed(fut_map):
-            key = fut_map[fut]
-            try:
-                metrics[key] = fut.result()
-            except Exception as exc:
-                errors[key] = str(exc)
-                if key in prev_metrics:
-                    cached = dict(prev_metrics[key])
-                    cached["status"] = "cached"
-                    cached["error"] = str(exc)
-                    metrics[key] = cached
-                else:
-                    metrics[key] = {
-                        "key": key,
-                        "status": "error",
-                        "error": str(exc),
-                        "history": [],
-                    }
-
+def _derived(metrics: dict[str, Any]) -> dict[str, Any]:
     derived: dict[str, Any] = {}
     if "vix" in metrics and "vix3m" in metrics and metrics["vix"].get("value") and metrics["vix3m"].get("value"):
         ratio = metrics["vix"]["value"] / metrics["vix3m"]["value"]
@@ -1416,6 +1430,52 @@ def fetch_all_metrics() -> dict[str, Any]:
 
     if "gold" in metrics and "silver" in metrics and metrics["gold"].get("value") and metrics["silver"].get("value"):
         derived["gold_silver_ratio"] = round(metrics["gold"]["value"] / metrics["silver"]["value"], 2)
+    return derived
+
+
+def fetch_metrics(only: list[str] | None = None, previous: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Fetch ``only`` keys (or every key) and merge onto ``previous``.
+
+    A failed key keeps the previous reading byte-for-byte, so a blip cannot
+    publish a status change. ``fetched_keys`` lists the keys that succeeded.
+    """
+    now = datetime.now(timezone.utc)
+    if previous is None:
+        previous = load_cache() or {}
+    prev_metrics = metrics_of(previous)
+    tasks = _tasks(prev_metrics)
+    if only is not None:
+        wanted = set(only)
+        tasks = {key: fn for key, fn in tasks.items() if key in wanted}
+
+    metrics: dict[str, Any] = {}
+    for key, prev in prev_metrics.items():
+        metrics[key] = copy.deepcopy(prev)
+    errors: dict[str, str] = {}
+    fetched_keys: list[str] = []
+
+    if tasks:
+        with ThreadPoolExecutor(max_workers=12) as ex:
+            fut_map = {ex.submit(fn): key for key, fn in tasks.items()}
+            for fut in as_completed(fut_map):
+                key = fut_map[fut]
+                try:
+                    metrics[key] = fut.result()
+                    annotate(metrics[key], now, fetched=True)
+                    fetched_keys.append(key)
+                except Exception as exc:
+                    errors[key] = str(exc)
+                    if key not in metrics:
+                        metrics[key] = {
+                            "key": key,
+                            "status": "error",
+                            "error": str(exc),
+                            "history": [],
+                        }
+
+    for key, metric in metrics.items():
+        if key not in fetched_keys:
+            annotate(metric, now, fetched=False)
 
     now_local = datetime.now(TZ_TAIPEI)
     payload = {
@@ -1423,19 +1483,20 @@ def fetch_all_metrics() -> dict[str, Any]:
         "updated_ts": now_local.timestamp(),
         "timezone": "UTC+8",
         "metrics": metrics,
-        "derived": derived,
+        "derived": _derived(metrics),
         "errors": errors,
-        "order": [
-            "cds", "us2y", "us10y", "fed", "zq", "sr3",
-            "wti", "brent", "uso",
-            "gold", "silver", "copper",
-            "vix", "vix3m",
-            "aaii", "cboe_pcr", "naaim",
-            "margin_debt", "insider_ratio", "bofa_bb",
-        ],
+        "order": list(ORDER),
+        "live_keys": list(LIVE_KEYS),
+        "fomc_decision_dates": list(_FOMC_DECISION_DATES),
+        "fetched_keys": fetched_keys,
     }
     save_cache(payload)
     return payload
+
+
+def fetch_all_metrics() -> dict[str, Any]:
+    """Fetch every indicator in parallel, preserving cached values on partial failure."""
+    return fetch_metrics(None, None)
 
 
 if __name__ == "__main__":
