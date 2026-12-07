@@ -275,6 +275,13 @@ def _posted_session(et: datetime, post_h: int, post_m: int) -> date:
     return latest_trading_day(day)
 
 
+def last_published_trading_day(now: datetime, post_hour: int = 18, post_minute: int = 0) -> date:
+    """Last session whose end-of-day close should already exist."""
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=UTC)
+    return _posted_session(to_et(now), post_hour, post_minute)
+
+
 def _window(et: datetime, start_min: int, end_min: int, needed_day: date, as_of: str) -> bool:
     if not is_trading_day(et.date()):
         return False
