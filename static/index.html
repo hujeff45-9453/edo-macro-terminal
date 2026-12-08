@@ -362,6 +362,74 @@ try {
     white-space: nowrap;
   }
 
+  .liq-banner {
+    margin: 0 0 16px;
+    padding: 14px 16px 12px;
+    border: 1px solid rgba(0, 245, 255, 0.28);
+    border-radius: 10px;
+    background: rgba(8, 12, 24, 0.72);
+    display: grid;
+    grid-template-columns: 168px 1fr;
+    gap: 8px 18px;
+    align-items: center;
+  }
+  .liq-banner.is-loose { border-color: rgba(0, 255, 157, 0.5); }
+  .liq-banner.is-neutral { border-color: rgba(255, 184, 0, 0.45); }
+  .liq-banner.is-tight {
+    border-color: rgba(255, 34, 68, 0.75);
+    box-shadow: 0 0 18px rgba(255, 34, 68, 0.28);
+  }
+  .liq-kicker {
+    font-size: 11px;
+    letter-spacing: 0.6px;
+    color: var(--text-dim);
+  }
+  .liq-score {
+    font-family: var(--font-mono);
+    font-size: 44px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .liq-score.loose { color: var(--neon-jade); text-shadow: 0 0 14px rgba(0, 255, 157, 0.55); }
+  .liq-score.neutral { color: var(--neon-gold); text-shadow: 0 0 14px rgba(255, 184, 0, 0.45); }
+  .liq-score.tight { color: var(--neon-crimson); text-shadow: 0 0 14px rgba(255, 34, 68, 0.55); }
+  .liq-band { font-size: 12px; margin-top: 4px; color: var(--text-dim); }
+  .liq-parts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .liq-chip {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.35;
+    padding: 4px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .liq-chip.up { border-color: rgba(0, 255, 157, 0.55); color: var(--neon-jade); }
+  .liq-chip.down { border-color: rgba(255, 34, 68, 0.6); color: #ffd0d8; }
+  .liq-chip.flat { color: var(--text-dim); }
+  .liq-note, .liq-warn { grid-column: 1 / -1; margin: 0; }
+  .liq-note { font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  .liq-warn {
+    color: #fff;
+    background: rgba(255, 34, 68, 0.18);
+    border: 1px solid rgba(255, 34, 68, 0.75);
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+  }
+  .metric-card.is-liq-loose .card-val { color: var(--neon-jade); }
+  .metric-card.is-liq-neutral .card-val { color: var(--neon-gold); }
+  .metric-card.is-liq-tight .card-val { color: var(--neon-crimson); }
+  .metric-card.is-liq-up .card-val { color: var(--neon-jade); }
+  .metric-card.is-liq-down .card-val { color: var(--neon-crimson); }
+
   /* Watchlist Header + Quick Compare Triggers */
   .section-heading {
     display: flex;
@@ -859,6 +927,7 @@ try {
     .header-controls { width: 100%; justify-content: space-between; }
     .cards-grid { grid-template-columns: 1fr; gap: 11px; }
     .spread-strip { grid-template-columns: repeat(2, 1fr); }
+    .liq-banner { grid-template-columns: 1fr; }
     .modal-backdrop { padding: 8px; align-items: flex-start; overflow-y: auto; }
     .modal-shell { max-height: none; margin: 6px 0 24px; padding: 14px; }
     .master-canvas-wrap { height: 280px; touch-action: none; }
@@ -1226,6 +1295,17 @@ try {
     </div>
   </section>
 
+  <section class="liq-banner is-neutral" id="liq-banner" hidden>
+    <div>
+      <div class="liq-kicker" data-i18n="liqKicker">流動性綜合指數</div>
+      <button type="button" class="liq-score neutral" id="liq-score" onclick="openMetricModal('liq_score')">--</button>
+      <div class="liq-band" id="liq-band">--</div>
+    </div>
+    <div class="liq-parts" id="liq-parts"></div>
+    <p class="liq-note" id="liq-note"></p>
+    <div class="liq-warn" id="liq-warn" hidden data-i18n="liqWarn">流動性偏緊：綜合指數低於 40，風險資產的美元環境偏緊。</div>
+  </section>
+
   <!-- Uniform 17-Window Watchlist -->
   <div class="section-heading">
     <div class="compare-bar">
@@ -1234,6 +1314,7 @@ try {
       <button class="tab-btn" data-cat="rates" data-i18n="catRates" onclick="setCategory('rates')">利率 / 債信</button>
       <button class="tab-btn" data-cat="commodities" data-i18n="catCmdty" onclick="setCategory('commodities')">能源 / 金屬</button>
       <button class="tab-btn" data-cat="sentiment" data-i18n="catSent" onclick="setCategory('sentiment')">情緒 / 籌碼</button>
+      <button class="tab-btn" data-cat="liquidity" data-i18n="catLiq" onclick="setCategory('liquidity')">流動性</button>
     </div>
     <div class="compare-bar">
       <span class="hint" data-i18n="hint">點擊放大 ｜ 對比：</span>
@@ -1248,7 +1329,7 @@ try {
 
   <footer class="footer-bar">
     <span data-i18n="footer">市場指標 // MACRO TERMINAL — 即時報價按一下更新；官方序列在來源公布後檢查</span>
-    <span id="footer-status">SOURCES: WGB · UST · NY FED · YAHOO · CME · GOLD-API · AAII · CBOE · STOCKCHARTS · FINRA · GURUFOCUS · BOFA</span>
+    <span id="footer-status">SOURCES: WGB · UST · NY FED · FRED · DTS · YAHOO · CME · GOLD-API · AAII · CBOE · STOCKCHARTS · FINRA · GURUFOCUS · BOFA</span>
   </footer>
 </div>
 
@@ -1354,6 +1435,11 @@ const UI = {
     catRates: "利率 / 債信",
     catCmdty: "能源 / 金屬",
     catSent: "情緒 / 籌碼",
+    catLiq: "流動性",
+    liqKicker: "流動性綜合指數",
+    liqWarn: "流動性偏緊：綜合指數低於 40，風險資產的美元環境偏緊。",
+    liqNote: "流動性綜合指數衡量系統裡可供風險資產使用的美元流動性。分數越高，通常越支撐股市，尤其是那斯達克。每個分項先取近 252 個交易日的 z 分數，再把流動性越多定為正：淨流動性四周變化 +30%、準備金水位 +15%、SOFR−IORB 利差 −25%、常備回購 SRF −5%、高收益債 OAS −15%、芝加哥聯準 NFCI −10%。加權 z 換成 0–100：50 + 20×z，並限制在 0 到 100。50 是中性；≥60 偏寬鬆（綠）、40–60 中性（琥珀）、<40 偏緊（紅）。H.4.1 每週四下午公布總資產與準備金，FRED 常再晚數小時到一天，沒有盤中值。TGA 用財政部每日對帳單，逆回購與 SRF 為日頻，高收益利差通常晚一個交易日，NFCI 每週三公布上一週。SOFR−IORB 是其中最及時的市場價格訊號。缺一個來源時，其餘權重按比例放大。週頻資料在兩次公布之間沿用上一筆。",
+    liqOmitted: "這次沒有納入",
     hint: "點擊放大 ｜ 對比：",
     cmpOil: "WTI vs 布蘭特",
     cmpVix: "VIX vs VIX3M",
@@ -1432,6 +1518,11 @@ const UI = {
     catRates: "Rates / Credit",
     catCmdty: "Energy / Metals",
     catSent: "Sentiment / Positioning",
+    catLiq: "Liquidity",
+    liqKicker: "Liquidity composite",
+    liqWarn: "Tight liquidity: the composite is below 40, a tighter dollar backdrop for risk assets.",
+    liqNote: "The liquidity composite measures dollar liquidity available to risk assets. A higher score tends to support equities, especially the Nasdaq. Each input is a z-score over the last 252 trading days, signed so easier liquidity is positive: 4-week change in net liquidity +30%, reserve balances +15%, SOFR-IORB -25%, Standing Repo Facility usage -5%, high-yield OAS -15%, Chicago Fed NFCI -10%. The weighted z-score maps to 0-100 as 50 + 20 x z, clipped to 0-100. Fifty is neutral. 60 and above is easy (green), 40-60 is neutral (amber), and below 40 is tight (red). H.4.1 prints total assets and reserves on Thursday afternoon; FRED often follows hours to a day later, and there is no intraday print. TGA is the Treasury daily statement, ON RRP and SRF are daily, high-yield OAS usually lags one session, and NFCI is released Wednesday for the prior week. SOFR-IORB is the most timely market-price signal in the set. A missing input is dropped and the other weights are scaled to 1. Weekly prints are carried forward until the next release.",
+    liqOmitted: "left out this run",
     hint: "Click to expand | Compare:",
     cmpOil: "WTI vs Brent",
     cmpVix: "VIX vs VIX3M",
@@ -1559,6 +1650,42 @@ const METRIC_NOTES = {
   bofa_bb: {
     zh: "美銀 (BofA) 牛熊指標綜合全球資金流、對沖基金倉位、債市信用技術面與股市廣度（0–10 分）。傳統反向門檻：≥8.0 觸發賣出訊號、≤2.0 觸發買進訊號。",
     en: "The BofA Bull & Bear Indicator blends global flows, hedge-fund positioning, credit technicals, and breadth, on a 0–10 scale. The usual contrarian bands are a sell at or above 8.0 and a buy at or below 2.0."
+  },
+  liq_score: {
+    zh: "系統裡可供風險資產使用的美元流動性，0–100。越高通常越支撐股市，尤其是那斯達克。計法見看板上方說明：252 日 z 分數，淨流動性四周變化 30%、SOFR−IORB 25%、準備金 15%、高收益債 OAS 15%、NFCI 10%、SRF 5%，映射為 50+20×z。≥60 綠、40–60 琥珀、<40 紅。沒有盤中值。",
+    en: "Dollar liquidity available to risk assets, on a 0-100 scale. Higher tends to support equities, especially the Nasdaq. The method is on the banner: 252-day z-scores, 4-week net liquidity 30%, SOFR-IORB 25%, reserves 15%, HY OAS 15%, NFCI 10%, SRF 5%, mapped as 50+20xz. Green from 60, amber 40-60, red below 40. No intraday print."
+  },
+  net_liq: {
+    zh: "淨流動性 = 聯準總資產 WALCL − 財政部現金 TGA − 隔夜逆回購。單位是十億美元。WALCL 為每週三 H.4.1，在下次公布前沿用。圖上的變動是 1 週與 4 週。",
+    en: "Net liquidity = Fed total assets (WALCL) minus the Treasury General Account minus overnight reverse repo, in billions of dollars. WALCL is the Wednesday H.4.1 level, carried forward until the next release. The card shows the 1-week and 4-week change."
+  },
+  walcl: {
+    zh: "聯準會資產負債表總資產（FRED WALCL），H.4.1 每週三水位，通常週四下午公布。上升代表聯準持有更多資產、系統流動性較寬。",
+    en: "Federal Reserve total assets (FRED WALCL). The H.4.1 Wednesday level, usually published Thursday afternoon. A rise means the Fed holds more assets and system liquidity is easier."
+  },
+  tga: {
+    zh: "財政部一般帳戶（TGA）現金。優先用財政部每日對帳單的收盤餘額，拿不到時改 FRED WTREGEN 週值。TGA 上升是把錢抽離銀行體系，流動性變緊。",
+    en: "Treasury General Account cash. The daily Treasury statement closing balance, or weekly FRED WTREGEN when that file is missing. A rising TGA drains cash from the banking system and tightens liquidity."
+  },
+  rrp: {
+    zh: "隔夜逆回購（ON RRP）用量，單位十億美元。資金停在聯準、沒有進到市場。用量上升是流動性變緊。",
+    en: "Overnight reverse repo takeup, in billions of dollars. Cash parked at the Fed rather than in markets. Rising usage tightens liquidity."
+  },
+  reserves: {
+    zh: "銀行存在聯準的準備金餘額（FRED WRESBAL），H.4.1 每週三水位。準備金越高，銀行體系的美元緩衝越厚。",
+    en: "Reserve balances banks hold at the Fed (FRED WRESBAL), the H.4.1 Wednesday level. Higher reserves are a thicker dollar buffer in the banking system."
+  },
+  srf: {
+    zh: "常備回購機制（SRF）用量，單位十億美元。用量上升代表機構在向聯準借準備金，是資金偏緊的訊號。",
+    en: "Standing Repo Facility takeup, in billions of dollars. Rising usage means firms are borrowing reserves from the Fed, a sign of tighter funding."
+  },
+  hy_oas: {
+    zh: "美國高收益公司債相對公債的期權調整利差（ICE BofA，FRED BAMLH0A0HYM2），單位百分點。利差擴大代表信用變緊，對流動性指數是負向。",
+    en: "US high-yield corporate option-adjusted spread versus Treasuries (ICE BofA, FRED BAMLH0A0HYM2), in percent. A wider spread is tighter credit and a negative input to the composite."
+  },
+  nfci: {
+    zh: "芝加哥聯準全國金融狀況指數（NFCI）。高於 0 代表金融狀況比平均緊，低於 0 代表比平均鬆。每週三公布上一週，上升對流動性指數是負向。",
+    en: "Chicago Fed National Financial Conditions Index. Above zero is tighter than average, below zero is easier. Released Wednesday for the prior week. A rise is a negative input to the composite."
   }
 };
 
@@ -1664,10 +1791,22 @@ function fmtVal(m, v) {
   return Number(v).toFixed(d);
 }
 
-function deltaClass(val) {
-  if (val > 0) return "up";
-  if (val < 0) return "down";
+function deltaClass(val, sign) {
+  const s = (sign === undefined || sign === null || sign === "") ? 1 : Number(sign);
+  const v = Number(val) * (s < 0 ? -1 : 1);
+  if (v > 0) return "up";
+  if (v < 0) return "down";
   return "flat";
+}
+
+function absoluteDelta(m) {
+  return m.delta_unit === "pp" || m.delta_unit === "bp" || m.delta_unit === "pt" || m.delta_unit === "$B";
+}
+
+function showsInCategory(key, m) {
+  if (activeCategory === "all") return true;
+  if (m.category === activeCategory) return true;
+  return activeCategory === "liquidity" && key === "sr3";
 }
 
 function deltaArrow(val) {
@@ -2167,7 +2306,7 @@ function openMetricModal(key) {
   selectedKey = key;
   chartMode = key === "aaii" ? "aaii" : "single";
   // Monthly / weekly series look best in ALL range immediately
-  const longSpanKeys = new Set(["margin_debt", "naaim", "insider_ratio", "bofa_bb", "aaii", "fed", "sr3"]);
+  const longSpanKeys = new Set(["margin_debt", "naaim", "insider_ratio", "bofa_bb", "aaii", "fed", "sr3", "liq_score", "net_liq", "walcl", "tga", "rrp", "reserves", "srf", "hy_oas", "nfci"]);
   rangeDays = longSpanKeys.has(key) ? 9999 : 90;
   document.querySelectorAll('.tab-btn[data-range]').forEach(b => {
     b.classList.toggle('active', Number(b.dataset.range) === rangeDays);
@@ -2238,12 +2377,56 @@ function setMode(mode) {
   drawMasterChart();
 }
 
+function renderLiquidity() {
+  const banner = document.getElementById("liq-banner");
+  if (!banner || !appData) return;
+  const m = (appData.metrics || {}).liq_score;
+  if (!m || m.status === "error" || m.value == null) {
+    banner.hidden = true;
+    return;
+  }
+  banner.hidden = false;
+  const band = m.score_band || (m.value >= 60 ? "loose" : m.value < 40 ? "tight" : "neutral");
+  banner.classList.remove("is-loose", "is-neutral", "is-tight");
+  banner.classList.add("is-" + band);
+  const scoreEl = document.getElementById("liq-score");
+  scoreEl.textContent = Number(m.value).toFixed(1);
+  scoreEl.className = "liq-score " + band;
+  document.getElementById("liq-band").textContent = metricSub(m) || band;
+  const parts = document.getElementById("liq-parts");
+  parts.innerHTML = "";
+  for (const row of m.contributions || []) {
+    const src = (appData.metrics || {})[row.key];
+    const chip = document.createElement("button");
+    chip.type = "button";
+    const tone = row.omitted || row.weighted_z == null ? "flat" : (row.weighted_z > 0.02 ? "up" : row.weighted_z < -0.02 ? "down" : "flat");
+    chip.className = "liq-chip " + tone;
+    const name = src ? metricName(src) : row.key;
+    const reading = src && src.value != null
+      ? (src.display_override || `${fmtVal(src, src.value)}${src.unit ? " " + src.unit : ""}`)
+      : "";
+    const zBit = row.omitted || row.weighted_z == null
+      ? t("liqOmitted")
+      : `${row.weighted_z > 0 ? "+" : ""}${Number(row.weighted_z).toFixed(2)}z`;
+    const weight = Math.round((row.weight || 0) * 100);
+    chip.textContent = `${name} ${reading} ${zBit} ${weight}%`.replace(/\s+/g, " ").trim();
+    if (src) chip.onclick = () => openMetricModal(row.key);
+    parts.appendChild(chip);
+  }
+  const noteEl = document.getElementById("liq-note");
+  const method = lang === "en" ? (m.method_en || t("liqNote")) : (m.method_zh || t("liqNote"));
+  noteEl.textContent = method;
+  const warn = document.getElementById("liq-warn");
+  warn.hidden = band !== "tight";
+}
+
 function renderAll() {
   if (!appData) return;
   document.getElementById("last-updated").textContent = appData.updated_at || "--";
   const allBtn = document.querySelector(".tab-btn[data-cat='all']");
   if (allBtn && appData.order) allBtn.textContent = `${t("all")} (${appData.order.length})`;
   renderSpreads();
+  renderLiquidity();
   renderCards();
   if (modalOpen) {
     renderInspector();
@@ -2303,10 +2486,10 @@ function renderInspector() {
   document.getElementById("insp-sub").textContent = metricSub(m) || `${metricNameAlt(m)} (${m.symbol})`;
 
   const dEl = document.getElementById("insp-delta");
-  const cls = deltaClass(m.change);
+  const cls = deltaClass(m.change, m.liquidity_sign);
   const sign = m.change > 0 ? "+" : "";
   dEl.className = `inspector-delta ${cls}`;
-  if (m.delta_unit === "pp" || m.delta_unit === "bp") {
+  if (absoluteDelta(m)) {
     dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} ${m.delta_unit} ${t("vsPrior")}`;
   } else {
     dEl.textContent = `${deltaArrow(m.change)} ${sign}${fmtVal(m, m.change)} (${sign}${(m.change_pct || 0).toFixed(2)}%) ${t("vsPrior")}`;
@@ -2356,12 +2539,15 @@ function renderCards() {
   for (const key of appData.order) {
     const m = appData.metrics[key];
     if (!m) continue;
-    if (activeCategory !== "all" && m.category !== activeCategory) continue;
+    if (!showsInCategory(key, m)) continue;
     const card = document.createElement("div");
+    const dir = deltaClass(m.change, m.liquidity_sign);
     card.className = "metric-card"
       + (m.status === "stale" ? " is-stale" : "")
       + (m.chart_style === "spread" ? " is-spread" : "")
-      + (m.chart_style === "spread" && Number(m.value) > 0 ? " is-stress" : "");
+      + (m.chart_style === "spread" && Number(m.value) > 0 ? " is-stress" : "")
+      + (m.score_band ? " is-liq-" + m.score_band : "")
+      + (!m.score_band && m.category === "liquidity" ? " is-liq-" + dir : "");
     card.style.setProperty("--card-color", m.color || "#00f5ff");
     card.onclick = () => openMetricModal(key);
 
@@ -2377,14 +2563,14 @@ function renderCards() {
       continue;
     }
 
-    const cls = deltaClass(m.change);
+    const cls = dir;
     const sign = m.change > 0 ? "+" : "";
     const valHtml = m.display_override
       ? `<span class="card-val compact">${m.display_override}</span>`
       : `<span class="card-val">${fmtVal(m, m.value)}</span><span class="card-unit">${m.unit}</span>`;
 
     const subText = metricSub(m);
-    const deltaLine2 = (m.delta_unit === "pp" || m.delta_unit === "bp")
+    const deltaLine2 = absoluteDelta(m)
       ? `(${sign}${fmtVal(m, m.change)} ${m.delta_unit})`
       : `${sign}${(m.change_pct || 0).toFixed(2)}%`;
     const curveLine = (m.chart_style === "spread" && Array.isArray(m.contracts) && m.contracts.length)
@@ -2441,7 +2627,8 @@ function drawSparkline(canvasId, history, color, style) {
   if (!canvas || !history.length) return;
   const step = style === "step" || style === true;
   const spread = style === "spread";
-  const pts = (step || spread) ? history : (history.length <= 55 ? history : sliceByDays(history, 60));
+  const long = step || spread || style === "long";
+  const pts = long ? history : (history.length <= 55 ? history : sliceByDays(history, 60));
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth || 300;
   const h = canvas.clientHeight || 54;

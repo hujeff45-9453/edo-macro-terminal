@@ -24,6 +24,7 @@ Fetches live market data for:
   18. FINRA Margin Debt (FINRA monthly series via thetrading.tools CSV)
   19. Insider Buy/Sell Ratio (GuruFocus USA Overall Market via News RSS)
   20. BofA Bull & Bear Indicator (BofA Flow Show via Google News RSS)
+  [Liquidity]  see liquidity.py. SOFR−IORB is the sr3 card, not fetched again.
 """
 
 from __future__ import annotations
@@ -44,6 +45,16 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from liquidity import (
+    attach_liquidity,
+    fetch_hy_oas,
+    fetch_nfci,
+    fetch_reserves,
+    fetch_rrp,
+    fetch_srf,
+    fetch_tga,
+    fetch_walcl,
+)
 from refresh_plan import (
     LIVE_KEYS,
     ORDER,
@@ -1531,9 +1542,10 @@ def fetch_sr3() -> dict[str, Any]:
     IORB steps on the FOMC effective date. The futures curve stays on
     ``contracts`` for the premarket read; Yahoo's SR3 chart is only the
     latest quote, so that one-point stub is not used as the chart.
+    The lookback covers the liquidity composite's one-year z-score window.
     """
     end = datetime.now(timezone.utc).date()
-    start = (end - timedelta(days=800)).isoformat()
+    start = (end - timedelta(days=1100)).isoformat()
     history = build_sofr_iorb_history(_sofr_points(start, end.isoformat()), _iorb_points(start))
     if len(history) < 2:
         raise ValueError("SOFR−IORB history was empty")
@@ -1599,6 +1611,7 @@ def fetch_sr3() -> dict[str, Any]:
         "change": change,
         "change_pct": change,
         "delta_unit": "bp",
+        "liquidity_sign": -1,
         "high_period": round(max(vals), 1),
         "low_period": round(min(vals), 1),
         "as_of": latest["date"],
@@ -1729,6 +1742,13 @@ def _tasks(prev_metrics: dict[str, Any]) -> dict[str, Any]:
         "margin_debt": lambda: fetch_finra_margin_debt(),
         "insider_ratio": lambda: fetch_insider_ratio(prev_metrics.get("insider_ratio")),
         "bofa_bb": lambda: fetch_bofa_bull_bear(prev_metrics.get("bofa_bb")),
+        "walcl": lambda: fetch_walcl(),
+        "tga": lambda: fetch_tga(),
+        "rrp": lambda: fetch_rrp(),
+        "reserves": lambda: fetch_reserves(),
+        "srf": lambda: fetch_srf(),
+        "hy_oas": lambda: fetch_hy_oas(),
+        "nfci": lambda: fetch_nfci(),
     }
 
 
@@ -1817,6 +1837,14 @@ def fetch_metrics(only: list[str] | None = None, previous: dict[str, Any] | None
     for key, metric in metrics.items():
         if key not in fetched_keys:
             annotate(metric, now, fetched=False)
+
+    try:
+        for key in attach_liquidity(metrics):
+            annotate(metrics[key], now, fetched=True)
+            if key not in fetched_keys:
+                fetched_keys.append(key)
+    except Exception as exc:
+        errors["liq_score"] = str(exc)
 
     now_local = datetime.now(TZ_TAIPEI)
     payload = {
