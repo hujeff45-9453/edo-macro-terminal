@@ -5,7 +5,13 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from data_fetcher import _effr_chart_history, _fill_missing_closes, build_sofr_iorb_history
+from data_fetcher import (
+    _effr_chart_history,
+    _fill_missing_closes,
+    _prefer_extended_quote,
+    build_sofr_iorb_history,
+    implied_fomc_path,
+)
 from refresh_plan import (
     CATCHUP_GAP,
     ORDER,
@@ -69,6 +75,30 @@ class LiveDueTests(unittest.TestCase):
         now = _at(2026, 12, 4, 23, 30)
         metric = {"key": "wti", "as_of": "2026-12-04", "value": 83.15}
         self.assertFalse(is_due("wti", metric, now, {}))
+
+    def test_us10y_catchup_when_the_quote_is_from_before_the_close(self):
+        # Wednesday 2026-12-09 07:30 ET. Cash is closed. The stored tick is
+        # Tuesday 08:22 ET, so the close was never captured.
+        now = _at(2026, 12, 9, 12, 30)
+        metric = {
+            "key": "us10y",
+            "as_of": "2026-12-08",
+            "value": 5.01,
+            "quote_ts": "2026-12-08T13:22:15Z",
+            "fetched_at": "2026-12-08T13:37:00Z",
+        }
+        self.assertTrue(is_due("us10y", metric, now, {}))
+
+    def test_us10y_not_due_after_a_post_close_fetch(self):
+        now = _at(2026, 12, 9, 12, 30)
+        metric = {
+            "key": "us10y",
+            "as_of": "2026-12-08",
+            "value": 5.004,
+            "quote_ts": "2026-12-08T19:59:55Z",
+            "fetched_at": "2026-12-09T12:40:00Z",
+        }
+        self.assertFalse(is_due("us10y", metric, now, {}))
 
     def test_uso_and_vix_closed_sunday_evening(self):
         now = _at(2026, 12, 7, 1, 52)
@@ -233,6 +263,63 @@ class Us2yGapTests(unittest.TestCase):
         self.assertEqual(filled, ["2026-12-04"])
         self.assertEqual(dict(merged)["2026-12-03"], 4.86)
         self.assertAlmostEqual(dict(merged)["2026-12-04"], 4.806)
+
+
+class FomcPathTests(unittest.TestCase):
+    def _curve(self):
+        # Live strip on the morning of the December 2026 decision.
+        return [
+            {"symbol": "ZQZ26.CBT", "contract_month": "2026-12", "implied_rate": 4.07},
+            {"symbol": "ZQF27.CBT", "contract_month": "2027-01", "implied_rate": 4.165},
+            {"symbol": "ZQH27.CBT", "contract_month": "2027-03", "implied_rate": 4.395},
+        ]
+
+    def test_meeting_day_includes_december_and_chains_january(self):
+        path, omitted = implied_fomc_path(self._curve(), 3.89, "2026-12-09")
+        self.assertEqual(omitted, [])
+        self.assertEqual([row["meeting_date"] for row in path], ["2026-12-09", "2027-01-27"])
+        self.assertEqual(path[0]["contract"], "ZQZ26.CBT")
+        self.assertAlmostEqual(path[0]["implied_rate"], 4.1436, places=3)
+        self.assertLess(abs(path[0]["implied_rate"] - path[0]["rate_before"]), 1.0)
+        self.assertAlmostEqual(path[1]["rate_before"], path[0]["implied_rate"], places=4)
+        self.assertLess(path[1]["implied_rate"], 5.0)
+        self.assertGreater(path[1]["implied_rate"], 3.5)
+
+    def test_day_before_still_starts_at_december_when_october_is_not_quoted(self):
+        path, omitted = implied_fomc_path(self._curve(), 3.89, "2026-12-08")
+        self.assertEqual(omitted, [])
+        self.assertEqual(path[0]["meeting_date"], "2026-12-09")
+
+    def test_missing_december_contract_does_not_publish_the_january_spike(self):
+        curve = [
+            {"symbol": "ZQF27.CBT", "contract_month": "2027-01", "implied_rate": 4.165},
+            {"symbol": "ZQH27.CBT", "contract_month": "2027-03", "implied_rate": 4.395},
+        ]
+        path, _omitted = implied_fomc_path(curve, 3.89, "2026-12-09")
+        self.assertEqual(path, [])
+
+    def test_move_beyond_100bp_is_omitted_and_not_chained(self):
+        curve = [
+            {"symbol": "ZQF27.CBT", "contract_month": "2027-01", "implied_rate": 4.165},
+            {"symbol": "ZQH27.CBT", "contract_month": "2027-03", "implied_rate": 4.395},
+        ]
+        path, omitted = implied_fomc_path(curve, 3.89, "2027-01-27")
+        self.assertEqual(path, [])
+        self.assertEqual(omitted[0]["meeting_date"], "2027-01-27")
+        self.assertTrue(omitted[0]["omitted"])
+        self.assertGreater(abs(omitted[0]["move_bp"]), 100)
+
+
+class ExtendedQuoteTests(unittest.TestCase):
+    def test_premarket_bar_replaces_the_regular_close(self):
+        ts, price = _prefer_extended_quote(1796763600, 137.17, (1796819886, 137.48))
+        self.assertEqual(ts, 1796819886)
+        self.assertEqual(price, 137.48)
+
+    def test_older_intraday_bar_is_ignored(self):
+        ts, price = _prefer_extended_quote(1796819886, 137.48, (1796763600, 137.17))
+        self.assertEqual(ts, 1796819886)
+        self.assertEqual(price, 137.48)
 
 
 if __name__ == "__main__":

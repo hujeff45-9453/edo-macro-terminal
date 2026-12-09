@@ -51,6 +51,8 @@ the page.
 
 A workflow runs every 30 minutes (`*/30 * * * *`), on every push to `main`, and on `workflow_dispatch`. The 30-minute grid is fixed in UTC. `next_refresh_ts` is the next :00 or :30, not "12 hours after this deploy". A merge at 06:06 Taipei now points the countdown at 06:30, and it does not share a concurrency queue with the cron, so it cannot cancel a pending check.
 
+GitHub has not been creating those schedule runs. From 2026-12-06 through 2026-12-09 the workflow stayed active and no run was skipped, but the schedule event arrived about once every 10 hours (last one 2026-12-09 09:36 UTC, then nothing through 12:35 UTC). Each successful build therefore arms the next due refresh itself: it sleeps until the following UTC half-hour and `workflow_dispatch`es `mode=due`. `GITHUB_TOKEN` is allowed to start `workflow_dispatch`. A live quote taken well before the session close (the 10-year was stuck on an 08:22 ET tick) is fetched once after the close. USO's extended-hours price comes from the 1-minute bars; the daily chart only has the regular close.
+
 The job downloads the `data.json` already on Pages and fetches only the keys that are due. It deploys only when a value or `as_of` actually changes (or when the run is a full refresh, or a push that changed the page). A check that finds nothing writes nothing to Pages.
 
 Attempt times are kept in the Actions cache. Inside a source's publish window the next 30-minute run tries again. Outside that window, a series that is still behind is retried every 2 hours, so a skipped cron costs at most one extra slot rather than a full day. A failed fetch keeps the previous `value` and `as_of`.
