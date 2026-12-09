@@ -362,22 +362,32 @@ try {
     white-space: nowrap;
   }
 
-  .liq-banner {
-    margin: 0 0 16px;
-    padding: 14px 16px 12px;
-    border: 1px solid rgba(0, 245, 255, 0.28);
-    border-radius: 10px;
-    background: rgba(8, 12, 24, 0.72);
-    display: grid;
-    grid-template-columns: 168px 1fr;
-    gap: 8px 18px;
-    align-items: center;
+  .liq-summary .card-val { font-size: 28px; }
+  .liq-summary .liq-net-val {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 800;
+    color: #ffd700;
+    text-shadow: 0 0 10px rgba(255, 215, 0, 0.45);
   }
-  .liq-banner.is-loose { border-color: rgba(0, 255, 157, 0.5); }
-  .liq-banner.is-neutral { border-color: rgba(255, 184, 0, 0.45); }
-  .liq-banner.is-tight {
-    border-color: rgba(255, 34, 68, 0.75);
-    box-shadow: 0 0 18px rgba(255, 34, 68, 0.28);
+  .liq-panel-shell {
+    width: min(1080px, 96vw);
+    max-height: 92vh;
+    overflow: auto;
+    background: rgba(7, 9, 18, 0.96);
+    border: 1px solid rgba(0, 245, 255, 0.42);
+    border-radius: 12px;
+    padding: 16px 16px 18px;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.65);
+  }
+  .liq-panel-shell.is-tight { border-color: rgba(255, 34, 68, 0.75); }
+  .liq-panel-shell.is-loose { border-color: rgba(0, 255, 157, 0.5); }
+  .liq-panel-shell.is-neutral { border-color: rgba(255, 184, 0, 0.45); }
+  .liq-panel-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: flex-start;
   }
   .liq-kicker {
     font-size: 11px;
@@ -386,20 +396,65 @@ try {
   }
   .liq-score {
     font-family: var(--font-mono);
-    font-size: 44px;
+    font-size: 42px;
     font-weight: 800;
     line-height: 1;
-    cursor: pointer;
     background: none;
     border: 0;
     padding: 0;
     text-align: left;
+    cursor: pointer;
   }
   .liq-score.loose { color: var(--neon-jade); text-shadow: 0 0 14px rgba(0, 255, 157, 0.55); }
   .liq-score.neutral { color: var(--neon-gold); text-shadow: 0 0 14px rgba(255, 184, 0, 0.45); }
   .liq-score.tight { color: var(--neon-crimson); text-shadow: 0 0 14px rgba(255, 34, 68, 0.55); }
-  .liq-band { font-size: 12px; margin-top: 4px; color: var(--text-dim); }
-  .liq-parts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .liq-band, .liq-asof { font-size: 12px; margin-top: 4px; color: var(--text-dim); }
+  .liq-net-line { margin-top: 6px; font-family: var(--font-mono); font-size: 14px; color: #ffd700; }
+  .liq-close {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text);
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+  }
+  .liq-chart-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .liq-chart-box {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 8px 10px 4px;
+    background: rgba(255, 255, 255, 0.02);
+    cursor: pointer;
+    text-align: left;
+    color: inherit;
+  }
+  .liq-chart-box canvas { height: 88px; }
+  .liq-mini-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .liq-mini {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    padding: 8px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .liq-mini-name { font-size: 11px; color: var(--text-dim); }
+  .liq-mini-val { font-family: var(--font-mono); font-size: 14px; font-weight: 700; }
+  .liq-mini-asof { font-size: 10px; color: var(--text-dim); }
+  .liq-parts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .liq-chip {
     font-family: var(--font-mono);
     font-size: 11px;
@@ -414,8 +469,9 @@ try {
   .liq-chip.up { border-color: rgba(0, 255, 157, 0.55); color: var(--neon-jade); }
   .liq-chip.down { border-color: rgba(255, 34, 68, 0.6); color: #ffd0d8; }
   .liq-chip.flat { color: var(--text-dim); }
-  .liq-note, .liq-warn { grid-column: 1 / -1; margin: 0; }
+  .liq-note, .liq-warn { margin: 12px 0 0; }
   .liq-note { font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  #liq-panel { z-index: 40; }
   .liq-warn {
     color: #fff;
     background: rgba(255, 34, 68, 0.18);
@@ -927,7 +983,8 @@ try {
     .header-controls { width: 100%; justify-content: space-between; }
     .cards-grid { grid-template-columns: 1fr; gap: 11px; }
     .spread-strip { grid-template-columns: repeat(2, 1fr); }
-    .liq-banner { grid-template-columns: 1fr; }
+    .liq-chart-grid, .liq-mini-grid { grid-template-columns: 1fr; }
+    .liq-panel-shell { width: 100%; max-height: none; margin: 6px 0 24px; }
     .modal-backdrop { padding: 8px; align-items: flex-start; overflow-y: auto; }
     .modal-shell { max-height: none; margin: 6px 0 24px; padding: 14px; }
     .master-canvas-wrap { height: 280px; touch-action: none; }
@@ -1295,17 +1352,6 @@ try {
     </div>
   </section>
 
-  <section class="liq-banner is-neutral" id="liq-banner" hidden>
-    <div>
-      <div class="liq-kicker" data-i18n="liqKicker">流動性綜合指數</div>
-      <button type="button" class="liq-score neutral" id="liq-score" onclick="openMetricModal('liq_score')">--</button>
-      <div class="liq-band" id="liq-band">--</div>
-    </div>
-    <div class="liq-parts" id="liq-parts"></div>
-    <p class="liq-note" id="liq-note"></p>
-    <div class="liq-warn" id="liq-warn" hidden data-i18n="liqWarn">流動性偏緊：綜合指數低於 40，風險資產的美元環境偏緊。</div>
-  </section>
-
   <!-- Uniform 17-Window Watchlist -->
   <div class="section-heading">
     <div class="compare-bar">
@@ -1331,6 +1377,26 @@ try {
     <span data-i18n="footer">市場指標 // MACRO TERMINAL — 即時報價按一下更新；官方序列在來源公布後檢查</span>
     <span id="footer-status">SOURCES: WGB · UST · NY FED · FRED · DTS · YAHOO · CME · GOLD-API · AAII · CBOE · STOCKCHARTS · FINRA · GURUFOCUS · BOFA</span>
   </footer>
+</div>
+
+<div class="modal-backdrop" id="liq-panel" onclick="onLiqPanelBackdrop(event)">
+  <div class="liq-panel-shell is-neutral" id="liq-panel-shell">
+    <div class="liq-panel-top">
+      <div>
+        <div class="liq-kicker" data-i18n="liqKicker">流動性綜合指數</div>
+        <button type="button" class="liq-score neutral" id="liq-score" onclick="openMetricModal('liq_score')">--</button>
+        <div class="liq-band" id="liq-band">--</div>
+        <div class="liq-net-line" id="liq-net">--</div>
+        <div class="liq-asof" id="liq-asof">--</div>
+      </div>
+      <button type="button" class="liq-close" id="liq-close" onclick="closeLiqPanel()" data-i18n="liqClose">收合</button>
+    </div>
+    <div class="liq-warn" id="liq-warn" hidden data-i18n="liqWarn">流動性偏緊：綜合指數低於 40，風險資產的美元環境偏緊。</div>
+    <div class="liq-chart-grid" id="liq-chart-grid"></div>
+    <div class="liq-parts" id="liq-parts"></div>
+    <div class="liq-mini-grid" id="liq-minis"></div>
+    <p class="liq-note" id="liq-note"></p>
+  </div>
 </div>
 
 <!-- Expanded Focus Stock Window Modal (點擊卡片後彈出放大檢視) -->
@@ -1437,6 +1503,9 @@ const UI = {
     catSent: "情緒 / 籌碼",
     catLiq: "流動性",
     liqKicker: "流動性綜合指數",
+    liqExpand: "點擊展開",
+    liqClose: "收合",
+    liqNet: "淨流動性",
     liqWarn: "流動性偏緊：綜合指數低於 40，風險資產的美元環境偏緊。",
     liqNote: "流動性綜合指數衡量系統裡可供風險資產使用的美元流動性。分數越高，通常越支撐股市，尤其是那斯達克。每個分項先取近 252 個交易日的 z 分數，再把流動性越多定為正：淨流動性四周變化 +30%、準備金水位 +15%、SOFR−IORB 利差 −25%、常備回購 SRF −5%、高收益債 OAS −15%、芝加哥聯準 NFCI −10%。加權 z 換成 0–100：50 + 20×z，並限制在 0 到 100。50 是中性；≥60 偏寬鬆（綠）、40–60 中性（琥珀）、<40 偏緊（紅）。H.4.1 每週四下午公布總資產與準備金，FRED 常再晚數小時到一天，沒有盤中值。TGA 用財政部每日對帳單，逆回購與 SRF 為日頻，高收益利差通常晚一個交易日，NFCI 每週三公布上一週。SOFR−IORB 是其中最及時的市場價格訊號。缺一個來源時，其餘權重按比例放大。週頻資料在兩次公布之間沿用上一筆。",
     liqOmitted: "這次沒有納入",
@@ -1520,6 +1589,9 @@ const UI = {
     catSent: "Sentiment / Positioning",
     catLiq: "Liquidity",
     liqKicker: "Liquidity composite",
+    liqExpand: "Tap for details",
+    liqClose: "Collapse",
+    liqNet: "Net liquidity",
     liqWarn: "Tight liquidity: the composite is below 40, a tighter dollar backdrop for risk assets.",
     liqNote: "The liquidity composite measures dollar liquidity available to risk assets. A higher score tends to support equities, especially the Nasdaq. Each input is a z-score over the last 252 trading days, signed so easier liquidity is positive: 4-week change in net liquidity +30%, reserve balances +15%, SOFR-IORB -25%, Standing Repo Facility usage -5%, high-yield OAS -15%, Chicago Fed NFCI -10%. The weighted z-score maps to 0-100 as 50 + 20 x z, clipped to 0-100. Fifty is neutral. 60 and above is easy (green), 40-60 is neutral (amber), and below 40 is tight (red). H.4.1 prints total assets and reserves on Thursday afternoon; FRED often follows hours to a day later, and there is no intraday print. TGA is the Treasury daily statement, ON RRP and SRF are daily, high-yield OAS usually lags one session, and NFCI is released Wednesday for the prior week. SOFR-IORB is the most timely market-price signal in the set. A missing input is dropped and the other weights are scaled to 1. Weekly prints are carried forward until the next release.",
     liqOmitted: "left out this run",
@@ -1803,10 +1875,19 @@ function absoluteDelta(m) {
   return m.delta_unit === "pp" || m.delta_unit === "bp" || m.delta_unit === "pt" || m.delta_unit === "$B";
 }
 
+const LIQ_FOLDED = new Set(["liq_score", "net_liq", "walcl", "tga", "rrp", "reserves", "srf", "hy_oas", "nfci"]);
+let liqPanelOpen = false;
+
 function showsInCategory(key, m) {
+  if (LIQ_FOLDED.has(key)) return false;
   if (activeCategory === "all") return true;
   if (m.category === activeCategory) return true;
   return activeCategory === "liquidity" && key === "sr3";
+}
+
+function liqBandOf(m) {
+  if (!m || m.value == null) return "neutral";
+  return m.score_band || (m.value >= 60 ? "loose" : m.value < 40 ? "tight" : "neutral");
 }
 
 function deltaArrow(val) {
@@ -2348,8 +2429,27 @@ function onModalBackdropClick(e) {
 }
 
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && modalOpen) closeModal();
+  if (e.key !== "Escape") return;
+  if (modalOpen) closeModal();
+  else if (liqPanelOpen) closeLiqPanel();
 });
+
+function openLiqPanel() {
+  liqPanelOpen = true;
+  document.getElementById("liq-panel").classList.add("open");
+  renderLiquidityPanel();
+  requestAnimationFrame(() => drawLiqCharts());
+}
+
+function closeLiqPanel() {
+  liqPanelOpen = false;
+  const panel = document.getElementById("liq-panel");
+  if (panel) panel.classList.remove("open");
+}
+
+function onLiqPanelBackdrop(e) {
+  if (e.target.id === "liq-panel") closeLiqPanel();
+}
 
 function syncModeTabs() {
   document.querySelectorAll('.tab-btn[data-mode]').forEach(b => {
@@ -2377,22 +2477,80 @@ function setMode(mode) {
   drawMasterChart();
 }
 
-function renderLiquidity() {
-  const banner = document.getElementById("liq-banner");
-  if (!banner || !appData) return;
+function liqReading(m) {
+  if (!m || m.value == null) return "--";
+  return m.display_override || `${fmtVal(m, m.value)}${m.unit ? " " + m.unit : ""}`;
+}
+
+function buildLiqSummaryCard() {
+  const m = (appData.metrics || {}).liq_score;
+  if (!m || m.status === "error" || m.value == null) return null;
+  const net = (appData.metrics || {}).net_liq;
+  const band = liqBandOf(m);
+  const card = document.createElement("div");
+  card.className = "metric-card liq-summary is-liq-" + band;
+  card.style.setProperty("--card-color", m.color || "#ffb800");
+  card.onclick = () => openLiqPanel();
+  const netHtml = net && net.value != null
+    ? `<div class="liq-net-val">${esc(liqReading(net))}</div><div style="font-size:10.5px;opacity:0.85">${esc(t("liqNet"))}</div>`
+    : "";
+  card.innerHTML = `
+    <div class="top-glow-line"></div>
+    <div class="card-head">
+      <div style="min-width:0">
+        <div class="card-title-zh">${esc(metricName(m))}</div>
+        <div class="card-title-en">${esc(metricNameAlt(m))}</div>
+      </div>
+      <div class="card-seal">${m.kanji || "流"}</div>
+    </div>
+    <div class="card-mid">
+      <div class="card-val-wrap"><span class="card-val">${Number(m.value).toFixed(1)}</span></div>
+      <div class="card-delta">${netHtml}</div>
+    </div>
+    <div class="card-foot">
+      <span>${esc(t("liqExpand"))}</span>
+      <span>${esc(m.as_of || "")}</span>
+    </div>
+  `;
+  return card;
+}
+
+function renderLiquidityPanel() {
+  const shell = document.getElementById("liq-panel-shell");
+  if (!shell || !appData) return;
   const m = (appData.metrics || {}).liq_score;
   if (!m || m.status === "error" || m.value == null) {
-    banner.hidden = true;
+    closeLiqPanel();
     return;
   }
-  banner.hidden = false;
-  const band = m.score_band || (m.value >= 60 ? "loose" : m.value < 40 ? "tight" : "neutral");
-  banner.classList.remove("is-loose", "is-neutral", "is-tight");
-  banner.classList.add("is-" + band);
+  const net = (appData.metrics || {}).net_liq;
+  const band = liqBandOf(m);
+  shell.classList.remove("is-loose", "is-neutral", "is-tight");
+  shell.classList.add("is-" + band);
   const scoreEl = document.getElementById("liq-score");
   scoreEl.textContent = Number(m.value).toFixed(1);
   scoreEl.className = "liq-score " + band;
   document.getElementById("liq-band").textContent = metricSub(m) || band;
+  document.getElementById("liq-net").textContent = net && net.value != null
+    ? `${t("liqNet")} ${liqReading(net)} · ${metricSub(net) || ""}`
+    : "";
+  document.getElementById("liq-asof").textContent = `${m.as_of || ""}${net && net.as_of && net.as_of !== m.as_of ? " · " + net.as_of : ""}`;
+  const closeBtn = document.getElementById("liq-close");
+  if (closeBtn) closeBtn.textContent = t("liqClose");
+
+  const charts = document.getElementById("liq-chart-grid");
+  charts.innerHTML = "";
+  for (const key of ["liq_score", "net_liq"]) {
+    const src = (appData.metrics || {})[key];
+    if (!src) continue;
+    const box = document.createElement("button");
+    box.type = "button";
+    box.className = "liq-chart-box";
+    box.onclick = () => openMetricModal(key);
+    box.innerHTML = `<div class="liq-mini-name">${esc(metricName(src))}</div><div class="liq-mini-val">${esc(liqReading(src))}</div><canvas class="sparkline-canvas" id="spark-panel-${key}"></canvas>`;
+    charts.appendChild(box);
+  }
+
   const parts = document.getElementById("liq-parts");
   parts.innerHTML = "";
   for (const row of m.contributions || []) {
@@ -2402,9 +2560,7 @@ function renderLiquidity() {
     const tone = row.omitted || row.weighted_z == null ? "flat" : (row.weighted_z > 0.02 ? "up" : row.weighted_z < -0.02 ? "down" : "flat");
     chip.className = "liq-chip " + tone;
     const name = src ? metricName(src) : row.key;
-    const reading = src && src.value != null
-      ? (src.display_override || `${fmtVal(src, src.value)}${src.unit ? " " + src.unit : ""}`)
-      : "";
+    const reading = src && src.value != null ? liqReading(src) : "";
     const zBit = row.omitted || row.weighted_z == null
       ? t("liqOmitted")
       : `${row.weighted_z > 0 ? "+" : ""}${Number(row.weighted_z).toFixed(2)}z`;
@@ -2413,11 +2569,56 @@ function renderLiquidity() {
     if (src) chip.onclick = () => openMetricModal(row.key);
     parts.appendChild(chip);
   }
-  const noteEl = document.getElementById("liq-note");
-  const method = lang === "en" ? (m.method_en || t("liqNote")) : (m.method_zh || t("liqNote"));
-  noteEl.textContent = method;
+
+  const minis = document.getElementById("liq-minis");
+  minis.innerHTML = "";
+  const seen = new Set(["liq_score", "net_liq"]);
+  const miniKeys = [];
+  for (const row of m.contributions || []) {
+    if (row.key && !seen.has(row.key)) {
+      seen.add(row.key);
+      miniKeys.push(row.key);
+    }
+  }
+  for (const key of ["walcl", "tga", "rrp", "reserves", "srf", "hy_oas", "nfci", "sr3"]) {
+    if (!seen.has(key) && (appData.metrics || {})[key]) miniKeys.push(key);
+  }
+  for (const key of miniKeys) {
+    const src = (appData.metrics || {})[key];
+    if (!src || src.status === "error") continue;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "liq-mini";
+    btn.onclick = () => openMetricModal(key);
+    btn.innerHTML = `
+      <div class="liq-mini-name">${esc(metricName(src))}</div>
+      <div class="liq-mini-val">${esc(liqReading(src))}</div>
+      <canvas class="sparkline-canvas" id="spark-panel-${key}"></canvas>
+      <div class="liq-mini-asof">${esc(src.as_of || "")}</div>
+    `;
+    minis.appendChild(btn);
+  }
+
+  document.getElementById("liq-note").textContent = lang === "en"
+    ? (m.method_en || t("liqNote"))
+    : (m.method_zh || t("liqNote"));
   const warn = document.getElementById("liq-warn");
   warn.hidden = band !== "tight";
+  if (!warn.hidden) warn.textContent = t("liqWarn");
+}
+
+function drawLiqCharts() {
+  if (!appData) return;
+  const keys = ["liq_score", "net_liq", "walcl", "tga", "rrp", "reserves", "srf", "hy_oas", "nfci", "sr3"];
+  for (const row of (((appData.metrics || {}).liq_score || {}).contributions) || []) {
+    if (row.key && !keys.includes(row.key)) keys.push(row.key);
+  }
+  for (const key of keys) {
+    const src = (appData.metrics || {})[key];
+    const canvas = document.getElementById("spark-panel-" + key);
+    if (!src || !canvas || !src.history) continue;
+    drawSparkline("spark-panel-" + key, src.history, src.color || "#00f5ff", src.chart_style || "long");
+  }
 }
 
 function renderAll() {
@@ -2426,8 +2627,11 @@ function renderAll() {
   const allBtn = document.querySelector(".tab-btn[data-cat='all']");
   if (allBtn && appData.order) allBtn.textContent = `${t("all")} (${appData.order.length})`;
   renderSpreads();
-  renderLiquidity();
   renderCards();
+  if (liqPanelOpen) {
+    renderLiquidityPanel();
+    requestAnimationFrame(() => drawLiqCharts());
+  }
   if (modalOpen) {
     renderInspector();
     drawMasterChart();
@@ -2536,7 +2740,20 @@ function renderInspector() {
 function renderCards() {
   const grid = document.getElementById("cards-grid");
   grid.innerHTML = "";
+  let summaryPlaced = false;
+  const placeSummary = () => {
+    if (summaryPlaced) return;
+    if (activeCategory !== "all" && activeCategory !== "liquidity") return;
+    const card = buildLiqSummaryCard();
+    if (!card) return;
+    grid.appendChild(card);
+    summaryPlaced = true;
+  };
   for (const key of appData.order) {
+    if (LIQ_FOLDED.has(key)) {
+      placeSummary();
+      continue;
+    }
     const m = appData.metrics[key];
     if (!m) continue;
     if (!showsInCategory(key, m)) continue;
@@ -2605,6 +2822,7 @@ function renderCards() {
     grid.appendChild(card);
     drawSparkline(`spark-${key}`, m.history || [], m.color || "#00f5ff", m.chart_style || "");
   }
+  placeSummary();
 }
 
 function sliceByDays(history, days) {
