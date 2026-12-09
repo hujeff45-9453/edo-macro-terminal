@@ -584,6 +584,10 @@ def is_due(key: str, metric: dict[str, Any] | None, now: datetime, state: dict[s
         return False
     if metric is None:
         return True
+    # A published error has no reading to keep. Retry on the next poll instead
+    # of waiting out the 2-hour catch-up that applies to a stale-but-valid print.
+    if str(metric.get("status") or "") == "error":
+        return True
     if spec.cadence == "live":
         if not session_open(spec.session, now):
             return False
