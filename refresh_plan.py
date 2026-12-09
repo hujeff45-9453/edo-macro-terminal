@@ -207,6 +207,51 @@ def latest_trading_day(day: date) -> date:
     return day
 
 
+def last_session_close(session: str | None, now: datetime) -> datetime | None:
+    """When the session is closed, the clock time it most recently ended.
+
+    ``None`` while the session is open, or when the session name is unknown.
+    A live quote from well before this instant was not the closing print.
+    """
+    if not session or session_open(session, now):
+        return None
+    et = to_et(now)
+    minutes = et.hour * 60 + et.minute
+    day = et.date()
+
+    def at(d: date, hour: int, minute: int) -> datetime:
+        return datetime(d.year, d.month, d.day, hour, minute, tzinfo=ET)
+
+    if session == "cash":
+        if is_trading_day(day) and minutes >= 17 * 60:
+            return at(day, 17, 0)
+        return at(previous_trading_day(day), 17, 0)
+    if session == "uso":
+        if is_trading_day(day) and minutes >= 20 * 60:
+            return at(day, 20, 0)
+        return at(previous_trading_day(day), 20, 0)
+    if session == "vix":
+        if is_trading_day(day) and minutes >= 16 * 60 + 15:
+            return at(day, 16, 15)
+        if is_trading_day(day) and 9 * 60 + 15 <= minutes < 9 * 60 + 30:
+            return at(day, 9, 15)
+        if is_trading_day(day) and minutes < 3 * 60 + 15:
+            return at(previous_trading_day(day), 16, 15)
+        return at(previous_trading_day(day), 16, 15)
+    if session == "globex":
+        wd = et.weekday()
+        if wd == 5:
+            return at(day - timedelta(days=1), 17, 0)
+        if wd == 6 and minutes < 18 * 60:
+            return at(day - timedelta(days=2), 17, 0)
+        if wd == 4 and minutes >= 17 * 60:
+            return at(day, 17, 0)
+        if wd < 4 and 17 * 60 <= minutes < 18 * 60:
+            return at(day, 17, 0)
+        return None
+    return None
+
+
 def session_open(session: str | None, now: datetime) -> bool:
     if not session:
         return False
@@ -589,14 +634,27 @@ def is_due(key: str, metric: dict[str, Any] | None, now: datetime, state: dict[s
     if str(metric.get("status") or "") == "error":
         return True
     if spec.cadence == "live":
-        if not session_open(spec.session, now):
+        if session_open(spec.session, now):
+            fetched = parse_ts(metric.get("fetched_at"))
+            stamped = parse_ts((state or {}).get(key))
+            latest = max([t for t in (fetched, stamped) if t is not None], default=None)
+            if latest is None:
+                return True
+            return now - latest >= LIVE_SNAPSHOT_GAP
+        # The session already ended. If the stored quote is from well before
+        # that close, a missed poll never captured the closing print (us10y
+        # stayed on an 08:22 ET tick). Look once after the close, and for two
+        # hours more if that print is still early.
+        close = last_session_close(spec.session, now)
+        quote_ts = parse_ts(metric.get("quote_ts"))
+        if close is None or quote_ts is None or quote_ts >= close - timedelta(minutes=20):
             return False
         fetched = parse_ts(metric.get("fetched_at"))
         stamped = parse_ts((state or {}).get(key))
-        latest = max([t for t in (fetched, stamped) if t is not None], default=None)
-        if latest is None:
-            return True
-        return now - latest >= LIVE_SNAPSHOT_GAP
+        attempted = max([t for t in (fetched, stamped) if t is not None], default=None)
+        if attempted is not None and attempted >= close and now > close + timedelta(hours=2):
+            return False
+        return not _recent(state, key, now, WINDOW_RETRY_GAP)
     status = _STATUS.get(key)
     if status is None:
         return False

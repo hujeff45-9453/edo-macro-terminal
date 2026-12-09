@@ -73,6 +73,44 @@ TZ_TAIPEI = timezone(timedelta(hours=8))
 CACHE_FILE = Path(__file__).parent / "cache.json"
 
 
+def _prefer_extended_quote(
+    regular_ts: Any,
+    regular_price: Any,
+    intraday: tuple[int, float] | None,
+) -> tuple[Any, Any]:
+    """Use a pre/post 1-minute bar when it is newer than the regular close."""
+    if intraday is None:
+        return regular_ts, regular_price
+    ts, price = intraday
+    if regular_ts is not None and ts <= int(regular_ts):
+        return regular_ts, regular_price
+    return ts, price
+
+
+def _yahoo_intraday_last(symbol: str) -> tuple[int, float] | None:
+    """Last 1-minute trade, including the extended session. None if Yahoo has none."""
+    encoded = urllib.parse.quote(symbol, safe="")
+    url = (
+        f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}"
+        "?range=1d&interval=1m&includePrePost=true"
+    )
+    try:
+        raw = json.loads(_http_get(url, timeout=15).decode("utf-8"))
+    except Exception:
+        return None
+    result = ((raw.get("chart") or {}).get("result") or [None])[0]
+    if not result:
+        return None
+    timestamps = result.get("timestamp") or []
+    closes = (((result.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []
+    last: tuple[int, float] | None = None
+    for ts, close in zip(timestamps, closes):
+        if close is None or ts is None:
+            continue
+        last = (int(ts), float(close))
+    return last
+
+
 def _unix_to_iso(ts: Any) -> str | None:
     if not isinstance(ts, (int, float)):
         return None
@@ -162,12 +200,18 @@ def fetch_yahoo_series(
     if not history:
         raise ValueError(f"Empty history for {symbol}")
 
-    current = float(meta.get("regularMarketPrice") or history[-1]["value"])
+    regular_ts = meta.get("regularMarketTime")
+    regular_price = meta.get("regularMarketPrice")
+    if meta.get("hasPrePostMarketData"):
+        regular_ts, regular_price = _prefer_extended_quote(
+            regular_ts, regular_price, _yahoo_intraday_last(symbol)
+        )
+    current = float(regular_price if regular_price is not None else history[-1]["value"])
     prev_close = history[-2]["value"] if len(history) >= 2 else current
-    quote_ts = _unix_to_iso(meta.get("regularMarketTime"))
+    quote_ts = _unix_to_iso(regular_ts)
     quote_day = history[-1]["date"]
-    if meta.get("regularMarketTime"):
-        quote_day = et_day_from_unix(meta["regularMarketTime"])
+    if regular_ts:
+        quote_day = et_day_from_unix(regular_ts)
     rounded = round(current, decimals + 1)
     # A new Globex session must not overwrite the previous day's bar. That was
     # how a Sunday-evening price stayed labelled as Friday's close.
@@ -1627,17 +1671,28 @@ def fetch_sr3() -> dict[str, Any]:
     }
 
 
+# An implied post-meeting rate more than this far from the rate going in is
+# not a policy path (the skipped Dec 2026 meeting produced +213bp and then
+# −360bp). Those meetings are omitted instead of published.
+_MAX_FOMC_MOVE = 1.0
+
+
 def implied_fomc_path(
     contracts: list[dict[str, Any]],
     effr: float,
     as_of: str,
-) -> list[dict[str, Any]]:
-    """Market-implied EFFR after the next two FOMC decisions, from the ZQ curve.
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Market-implied EFFR after FOMC decisions, from the ZQ curve.
 
     The contract price is the expected calendar-day average EFFR for that month.
-    Days through the announcement date are held at the pre-meeting rate (latest
-    EFFR for the next meeting, then the prior meeting's implied rate). The new
-    rate starts the following day. October 2027 is not a policy meeting.
+    Days through the announcement date stay at the rate going in. The new rate
+    starts the next day. The path starts at the current or most recent meeting
+    when that month's contract is still quoted (ZQZ26 on 2026-12-09), then the
+    next meeting, so a later month is not solved against a stale EFFR.
+    October 2027 is not a policy meeting.
+
+    Returns ``(path, omitted)``. A meeting whose implied move exceeds 100bp,
+    or whose solved rate is outside 0–20%, is omitted and the chain stops.
     """
     by_month = {
         c["contract_month"]: c
@@ -1647,18 +1702,26 @@ def implied_fomc_path(
     try:
         as_of_d = datetime.strptime(as_of, "%Y-%m-%d").date()
     except ValueError:
-        return []
+        return [], []
+    meetings = [datetime.strptime(ds, "%Y-%m-%d").date() for ds in _FOMC_DECISION_DATES]
+    anchor = None
+    for meeting in meetings:
+        if meeting <= as_of_d:
+            anchor = meeting
+        else:
+            break
+    start = meetings.index(anchor) if anchor is not None else 0
     rate_before = float(effr)
     out: list[dict[str, Any]] = []
-    for ds in _FOMC_DECISION_DATES:
-        meeting = datetime.strptime(ds, "%Y-%m-%d").date()
-        if meeting <= as_of_d:
-            continue
+    omitted: list[dict[str, Any]] = []
+    for meeting in meetings[start:]:
         if len(out) >= 2:
             break
         contract = by_month.get(f"{meeting.year:04d}-{meeting.month:02d}")
         if contract is None:
-            break
+            if meeting >= as_of_d:
+                break
+            continue
         n_days = calendar.monthrange(meeting.year, meeting.month)[1]
         days_before = meeting.day
         days_after = n_days - days_before
@@ -1666,10 +1729,9 @@ def implied_fomc_path(
             break
         implied = float(contract["implied_rate"])
         post = (implied * n_days - days_before * rate_before) / days_after
-        if not 0.0 < post < 20.0:
-            break
-        out.append({
-            "meeting_date": ds,
+        move = post - rate_before
+        row = {
+            "meeting_date": meeting.isoformat(),
             "contract": contract.get("symbol"),
             "contract_month": contract.get("contract_month"),
             "futures_implied_avg": round(implied, 4),
@@ -1677,9 +1739,16 @@ def implied_fomc_path(
             "implied_rate": round(post, 4),
             "days_before": days_before,
             "days_after": days_after,
-        })
+            "move_bp": round(move * 100.0, 1),
+        }
+        if abs(move) > _MAX_FOMC_MOVE or not 0.0 < post < 20.0:
+            row["omitted"] = True
+            row["reason"] = "implied move exceeds 100bp" if abs(move) > _MAX_FOMC_MOVE else "implied rate out of range"
+            omitted.append(row)
+            break
+        out.append(row)
         rate_before = post
-    return out
+    return out, omitted
 
 
 def load_cache() -> dict[str, Any] | None:
@@ -1776,15 +1845,19 @@ def _derived(metrics: dict[str, Any]) -> dict[str, Any]:
     zq = metrics.get("zq") or {}
     fed = metrics.get("fed") or {}
     if zq.get("status") == "ok" and zq.get("contracts") and fed.get("value") is not None:
-        fomc = implied_fomc_path(zq["contracts"], float(fed["value"]), str(zq.get("as_of") or ""))
+        fomc, omitted = implied_fomc_path(zq["contracts"], float(fed["value"]), str(zq.get("as_of") or ""))
         if fomc:
             zq["fomc_implied"] = fomc
             derived["fomc_implied"] = fomc
             derived["fomc_implied_method"] = (
                 "ZQ prices the calendar-day average EFFR for the contract month. "
-                "Days through the announcement date stay at the pre-meeting rate "
-                "(latest EFFR, then the previous meeting's implied rate); the new rate starts the next day."
+                "The path starts at the current or most recent meeting when that month is still quoted "
+                "(ZQZ26 for December 2026, including the decision day), then the next meeting. "
+                "Days through the announcement stay at the rate going in; the new rate starts the next day. "
+                "A solved move beyond 100bp is omitted and the chain stops."
             )
+        if omitted:
+            derived["fomc_implied_omitted"] = omitted
 
     if "cds" in metrics and metrics["cds"].get("implied_pd_5y") is not None:
         derived["us_cds_pd_5y"] = metrics["cds"]["implied_pd_5y"]

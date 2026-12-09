@@ -99,3 +99,43 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # GitHub's schedule trigger on this public repo has been firing about once
+  # every 10 hours, not every 30 minutes (no skipped runs, the workflow stays
+  # active). workflow_dispatch from GITHUB_TOKEN does create a new run, so
+  # each successful poll arms the next one at the following UTC half hour.
+  rearm:
+    needs: build
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: pages-rearm
+      cancel-in-progress: true
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the next due refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import time
+          now = time.time()
+          slot = 30 * 60
+          nxt = (int(now) // slot + 1) * slot + 15
+          delay = max(30, nxt - time.time())
+          time.sleep(delay)
+          PY
+          stamp="$(date -u +%Y%m%dT%H%MZ)"
+          code="$(curl -sS -o /tmp/dispatch-body -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/update-dashboard.yml/dispatches" \
+            -d "{\"ref\":\"main\",\"inputs\":{\"mode\":\"due\",\"refresh_id\":\"poll-${stamp}\"}}")"
+          echo "dispatch_status=${code}"
+          if [[ "$code" != "204" ]]; then
+            echo "next poll was not armed"
+            exit 1
+          fi
