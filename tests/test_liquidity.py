@@ -14,7 +14,7 @@ from liquidity import (
     parse_tga_rows,
     score_from_z,
 )
-from refresh_plan import _status_h41, _status_hy, _status_nfci, _status_tga
+from refresh_plan import _status_h41, _status_hy, _status_nfci, _status_tga, is_due, iso_utc
 
 ET = ZoneInfo("America/New_York")
 
@@ -174,6 +174,12 @@ class PublishWindowTests(unittest.TestCase):
         wednesday = datetime(2026, 12, 9, 10, 0, tzinfo=ET)
         behind, window = _status_tga(metric, wednesday)
         self.assertTrue(behind)
+
+    def test_a_failed_fetch_stays_due_right_after_the_attempt(self):
+        now = datetime(2026, 12, 9, 0, 10, tzinfo=ET)
+        metric = {"status": "error", "error": "HTTP Error 404: Not Found", "as_of": ""}
+        state = {"walcl": iso_utc(now - timedelta(minutes=5))}
+        self.assertTrue(is_due("walcl", metric, now, state))
 
     def test_hy_oas_is_not_required_same_day(self):
         metric = {"as_of": "2026-12-07"}

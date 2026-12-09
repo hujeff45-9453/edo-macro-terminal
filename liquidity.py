@@ -32,6 +32,8 @@ from __future__ import annotations
 
 import json
 import math
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -145,11 +147,28 @@ def fred_points_to_billions(series_id: str, points: list[tuple[str, float]]) -> 
     raise ValueError(f"no unit rule for {series_id}")
 
 
-def _http_get(url: str, timeout: int = 40) -> bytes:
+def _http_get(url: str, timeout: int = 40, attempts: int = 3) -> bytes:
     # No browser User-Agent: FRED stalls on one. urllib's default is fine.
-    req = urllib.request.Request(url, headers={})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+    # A single 404 from fredgraph.csv dropped WALCL on the first Pages deploy
+    # while the same URL answered 200 a minute later, so retry the blip.
+    last: Exception | None = None
+    for attempt in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers={})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            last = exc
+            if exc.code not in (404, 408, 429, 500, 502, 503, 504) or attempt == attempts - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last = exc
+            if attempt == attempts - 1:
+                raise
+        time.sleep(1.5 * (attempt + 1))
+    if last is not None:
+        raise last
+    raise RuntimeError(f"no response for {url}")
 
 
 def _fred_csv(series_id: str, start: str) -> list[tuple[str, float]]:
