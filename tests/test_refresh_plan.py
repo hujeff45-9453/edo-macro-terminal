@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from data_fetcher import _effr_chart_history, _fill_missing_closes, build_sofr_iorb_history
 from refresh_plan import (
     CATCHUP_GAP,
+    ORDER,
     due_keys,
     is_due,
     iso_utc,
@@ -158,7 +159,8 @@ class OfficialDueTests(unittest.TestCase):
         keys = due_keys({"payload": {"metrics": {}}}, now, {})
         self.assertEqual(keys[0], "cds")
         self.assertIn("wti", keys)
-        self.assertEqual(len(keys), 20)
+        self.assertIn("walcl", keys)
+        self.assertEqual(keys, list(ORDER))
 
 
 class EffrHistoryTests(unittest.TestCase):

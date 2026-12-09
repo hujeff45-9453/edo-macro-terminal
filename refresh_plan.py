@@ -78,6 +78,15 @@ ORDER = [
     "margin_debt",
     "insider_ratio",
     "bofa_bb",
+    "liq_score",
+    "net_liq",
+    "walcl",
+    "tga",
+    "rrp",
+    "reserves",
+    "srf",
+    "hy_oas",
+    "nfci",
 ]
 
 
@@ -114,6 +123,17 @@ SPECS: dict[str, Spec] = {
     "bofa_bb": Spec("weekly"),
     "margin_debt": Spec("monthly"),
     "insider_ratio": Spec("monthly"),
+    # Derived on every fetch from the component series. They are due only
+    # while missing; after that they move when a component is fetched.
+    "liq_score": Spec("daily"),
+    "net_liq": Spec("daily"),
+    "walcl": Spec("weekly"),
+    "tga": Spec("daily"),
+    "rrp": Spec("daily"),
+    "reserves": Spec("weekly"),
+    "srf": Spec("daily"),
+    "hy_oas": Spec("daily"),
+    "nfci": Spec("weekly"),
 }
 
 LIVE_KEYS = [key for key in ORDER if SPECS[key].cadence == "live"]
@@ -445,6 +465,89 @@ def _status_margin(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     return behind, False
 
 
+def _status_h41(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    # H.4.1 (WALCL, reserve balances) is the Wednesday level, released
+    # Thursday about 16:15 ET. FRED often follows the same evening.
+    et = to_et(now)
+    as_of = str(metric.get("as_of") or "")[:10]
+    guaranteed = (_last_weekday_before(now, 3, 16, 15) - timedelta(days=1)).isoformat()
+    behind = as_of < guaranteed
+    in_window = False
+    if et.weekday() == 3 and 16 * 60 <= _minutes(et) <= 21 * 60:
+        this_wed = (et.date() - timedelta(days=1)).isoformat()
+        in_window = as_of < this_wed
+    return behind, in_window
+
+
+def _status_nfci(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    # Chicago Fed releases NFCI on Wednesday for the week ending the prior Friday.
+    et = to_et(now)
+    as_of = str(metric.get("as_of") or "")[:10]
+    guaranteed = (_last_weekday_before(now, 2, 10, 0) - timedelta(days=5)).isoformat()
+    behind = as_of < guaranteed
+    in_window = False
+    if et.weekday() == 2 and 8 * 60 + 30 <= _minutes(et) <= 16 * 60:
+        this_friday = (et.date() - timedelta(days=5)).isoformat()
+        in_window = as_of < this_friday
+    return behind, in_window
+
+
+def _status_afternoon_daily(
+    metric: dict[str, Any],
+    now: datetime,
+    start_min: int,
+    end_min: int,
+) -> tuple[bool, bool]:
+    # Yesterday's print is guaranteed by 09:00 ET the next business morning.
+    # The afternoon window still tries for today's file when it posts early.
+    et = to_et(now)
+    as_of = str(metric.get("as_of") or "")[:10]
+    day = et.date()
+    published_today = is_trading_day(day) and (et.hour, et.minute) >= (9, 0)
+    if published_today:
+        pub_day = day
+    elif is_trading_day(day):
+        pub_day = previous_trading_day(day)
+    else:
+        pub_day = latest_trading_day(day)
+    guaranteed = previous_trading_day(pub_day)
+    behind = as_of < guaranteed.isoformat()
+    in_window = _window(et, start_min, end_min, et.date(), as_of)
+    return behind, in_window
+
+
+def _status_tga(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    # Daily Treasury Statement, usually late afternoon ET. By the next
+    # business morning the prior statement should exist.
+    return _status_afternoon_daily(metric, now, 15 * 60 + 30, 20 * 60 + 30)
+
+
+def _status_rrp(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    # ON RRP and Standing Repo results are an afternoon print. FRED is often
+    # same-day and otherwise the next morning.
+    return _status_afternoon_daily(metric, now, 13 * 60, 20 * 60)
+
+
+def _status_hy(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    # ICE BofA high-yield OAS for session D is usually on FRED the next
+    # business morning. Same shape as SOFR, later clock.
+    et = to_et(now)
+    as_of = str(metric.get("as_of") or "")[:10]
+    day = et.date()
+    published_today = is_trading_day(day) and (et.hour, et.minute) >= (10, 0)
+    if published_today:
+        pub_day = day
+    elif is_trading_day(day):
+        pub_day = previous_trading_day(day)
+    else:
+        pub_day = latest_trading_day(day)
+    guaranteed = previous_trading_day(pub_day)
+    behind = as_of < guaranteed.isoformat()
+    releasing = previous_trading_day(day) if is_trading_day(day) else guaranteed
+    in_window = _window(et, 9 * 60 + 30, 14 * 60, releasing, as_of)
+    return behind, in_window
+
+
 def _status_insider(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     # GuruFocus labels the series by month. The free headline we can read
     # rolls when the month label changes; intra-month revisions are not polled.
@@ -465,6 +568,13 @@ _STATUS = {
     "bofa_bb": _status_bofa,
     "margin_debt": _status_margin,
     "insider_ratio": _status_insider,
+    "walcl": _status_h41,
+    "reserves": _status_h41,
+    "nfci": _status_nfci,
+    "tga": _status_tga,
+    "rrp": _status_rrp,
+    "srf": _status_rrp,
+    "hy_oas": _status_hy,
 }
 
 
