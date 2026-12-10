@@ -10,10 +10,12 @@
 <meta name="apple-mobile-web-app-title" content="市場指標" />
 <link rel="manifest" href="manifest.json" />
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
-<link rel="apple-touch-icon" href="icon-192.png" />
+<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="icon-180.png" sizes="180x180" />
 <title>市場指標 // MACRO TERMINAL</title>
 <script>
 try {
+  localStorage.removeItem("edo-macro-sakura");
   if (localStorage.getItem("edo-macro-lang") === "en") {
     document.documentElement.lang = "en";
     document.documentElement.classList.add("lang-en");
@@ -122,12 +124,18 @@ try {
     width: 52px;
     height: 52px;
     border-radius: 50%;
-    border: 1.5px solid rgba(255, 184, 0, 0.85);
-    background: radial-gradient(circle, rgba(255, 34, 68, 0.24), rgba(5, 5, 12, 0.94));
-    box-shadow: 0 0 20px rgba(255, 184, 0, 0.45), 0 0 10px rgba(255, 34, 68, 0.55), inset 0 0 12px rgba(255, 184, 0, 0.22);
+    overflow: hidden;
+    border: 1.5px solid #FF2E97;
+    background: #000;
+    box-shadow: 0 0 16px rgba(255, 46, 151, 0.7);
     display: grid;
     place-items: center;
     flex-shrink: 0;
+  }
+  .kamon-badge img {
+    width: 100%;
+    height: 100%;
+    display: block;
   }
   .brand-title {
     font-family: var(--font-jp);
@@ -1203,52 +1211,8 @@ try {
   <!-- Header Command Bar -->
   <header class="header-bar">
     <div class="brand-group">
-      <!-- 織田信長家紋：織田木瓜 (Oda Mokko 5-petal crest) -->
       <div class="kamon-badge" title="織田木瓜紋 // 織田信長家紋">
-        <svg width="38" height="38" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <filter id="kamonGlow" x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="1.6" result="b"/>
-              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-            </filter>
-          </defs>
-          <g transform="translate(50,50)" filter="url(#kamonGlow)">
-            <!-- 5 Outer Mokko Melon-Flower Lobes (五葉木瓜外瓣) -->
-            <g fill="rgba(255, 184, 0, 0.14)" stroke="#ffb800" stroke-width="2.6">
-              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(0)"/>
-              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(72)"/>
-              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(144)"/>
-              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(216)"/>
-              <path d="M-12,-18 C-20,-39 20,-39 12,-18" transform="rotate(288)"/>
-            </g>
-            <!-- 5 Inner Contour Petals (內木瓜花瓣) -->
-            <g fill="none" stroke="#ff3366" stroke-width="1.8">
-              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(0)"/>
-              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(72)"/>
-              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(144)"/>
-              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(216)"/>
-              <path d="M-8,-15 C-14,-29 14,-29 8,-15" transform="rotate(288)"/>
-            </g>
-            <!-- 5 Radiating Gaku Sepals between lobes (五萼) -->
-            <g fill="#ffb800">
-              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(36)"/>
-              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(108)"/>
-              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(180)"/>
-              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(252)"/>
-              <polygon points="0,-16 -2.4,-29 2.4,-29" transform="rotate(324)"/>
-            </g>
-            <!-- Inner Ring (內圓) -->
-            <circle cx="0" cy="0" r="14.5" fill="#070510" stroke="#ffb800" stroke-width="2.2"/>
-            <!-- Center Karahana-bishi (中心四瓣唐花菱) -->
-            <g fill="#ff2a6d" stroke="#ffe599" stroke-width="0.9">
-              <path d="M0,-11 Q4.5,-5.5 0,0 Q-4.5,-5.5 0,-11 Z" transform="rotate(0)"/>
-              <path d="M0,-11 Q4.5,-5.5 0,0 Q-4.5,-5.5 0,-11 Z" transform="rotate(90)"/>
-              <path d="M0,-11 Q4.5,-5.5 0,0 Q-4.5,-5.5 0,-11 Z" transform="rotate(180)"/>
-              <path d="M0,-11 Q4.5,-5.5 0,0 Q-4.5,-5.5 0,-11 Z" transform="rotate(270)"/>
-            </g>
-            <circle cx="0" cy="0" r="2.6" fill="#ffd700"/>
-          </g>
-        </svg>
+        <img src="icon.svg" alt="織田木瓜" width="52" height="52" />
       </div>
       <div class="brand-title">
         <span id="brand-name" data-i18n="brand">市場指標</span>
@@ -1273,7 +1237,6 @@ try {
         <span class="btn-label">⟳ 更新即時報價</span>
       </button>
       <span id="refresh-note" class="refresh-note" hidden></span>
-      <button class="neon-btn ghost" id="btn-sakura" onclick="toggleSakura()">❀ 櫻花呼吸燈: 開</button>
     </div>
   </header>
 
@@ -1485,8 +1448,6 @@ const UI = {
     refreshOk: "即時報價已更新",
     refreshPartial: "部分即時報價失敗",
     refreshFail: "即時報價失敗",
-    sakuraOn: "❀ 櫻花呼吸燈: 開",
-    sakuraOff: "❀ 櫻花呼吸燈: 關",
     spreadVix: "VIX / VIX3M 波動率結構",
     spreadOil: "BRENT − WTI 原油價差",
     spreadOilSub: "跨區油價溢價 (USD/bbl)",
@@ -1571,8 +1532,6 @@ const UI = {
     refreshOk: "Live quotes updated",
     refreshPartial: "Some live quotes failed",
     refreshFail: "Live quotes failed",
-    sakuraOn: "❀ Sakura: On",
-    sakuraOff: "❀ Sakura: Off",
     spreadVix: "VIX / VIX3M term structure",
     spreadOil: "Brent − WTI spread",
     spreadOilSub: "Regional oil premium (USD/bbl)",
@@ -1837,8 +1796,6 @@ function applyChrome() {
     const label = refreshBtn.querySelector(".btn-label");
     if (label) label.textContent = refreshButtonLabel(false);
   }
-  const sakuraBtn = document.getElementById("btn-sakura");
-  if (sakuraBtn) sakuraBtn.textContent = sakuraEnabled ? t("sakuraOn") : t("sakuraOff");
 }
 
 function setLang(next) {
@@ -1855,7 +1812,6 @@ let rangeDays = 90;
 let chartMode = "single";
 let modalOpen = false;
 let nextRefreshTs = 0;
-let sakuraEnabled = true;
 
 function fmtVal(m, v) {
   if (v === undefined || v === null || Number.isNaN(v)) return "--";
@@ -3605,16 +3561,8 @@ setInterval(() => {
 
 setInterval(() => reloadSnapshot(), 5 * 60 * 1000);
 
-// Slow-Drifting Pink Breathing-Light Sakura Petals
-function toggleSakura() {
-  sakuraEnabled = !sakuraEnabled;
-  document.getElementById("btn-sakura").textContent = sakuraEnabled ? t("sakuraOn") : t("sakuraOff");
-  const c = document.getElementById("sakura-canvas");
-  if (!sakuraEnabled) {
-    const ctx = c.getContext("2d");
-    ctx.clearRect(0, 0, c.width, c.height);
-  }
-}
+// Slow-drifting pink breathing sakura. Always on; the old toggle is gone.
+try { localStorage.removeItem("edo-macro-sakura"); } catch (e) {}
 
 (function initSakura() {
   const canvas = document.getElementById("sakura-canvas");
@@ -3666,7 +3614,6 @@ function toggleSakura() {
   }
 
   function tick() {
-    if (sakuraEnabled) {
       ctx.clearRect(0, 0, W, H);
       for (const p of petals) {
         p.swayPhase += p.swayFreq;
@@ -3709,7 +3656,6 @@ function toggleSakura() {
         }
         ctx.restore();
       }
-    }
     requestAnimationFrame(tick);
   }
   tick();
