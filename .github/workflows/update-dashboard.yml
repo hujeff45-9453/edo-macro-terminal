@@ -26,16 +26,15 @@ permissions:
   pages: write
   id-token: write
 
-# Schedule, push, and dispatch do not share a queue, so a merge deploy cannot
-# cancel a pending poll and a poll cannot cancel the premarket full refresh.
-concurrency:
-  group: pages-${{ github.event_name == 'schedule' && 'schedule' || github.event_name }}
-  cancel-in-progress: false
-
+# No workflow-level concurrency: a forced full refresh must not queue behind
+# the previous poll's 30-minute rearm sleep. Each job owns its own queue.
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: pages-build-${{ github.event_name == 'push' && 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode || 'full') || 'due') }}
+      cancel-in-progress: false
     outputs:
       skip: ${{ steps.gate.outputs.skip }}
     steps:
@@ -92,6 +91,9 @@ jobs:
     needs: build
     if: needs.build.outputs.skip != 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

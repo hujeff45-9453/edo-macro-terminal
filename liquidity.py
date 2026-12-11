@@ -30,8 +30,10 @@ Weekly prints are held flat between release dates. There is no intraday value.
 
 from __future__ import annotations
 
+import email.utils
 import json
 import math
+import random
 import time
 import urllib.error
 import urllib.parse
@@ -147,12 +149,30 @@ def fred_points_to_billions(series_id: str, points: list[tuple[str, float]]) -> 
     raise ValueError(f"no unit rule for {series_id}")
 
 
-def _http_get(url: str, timeout: int = 40, attempts: int = 3) -> bytes:
+def _retry_after_seconds(header_val: str | None) -> float | None:
+    if not header_val:
+        return None
+    text = header_val.strip()
+    try:
+        return max(0.0, min(float(text), 15.0))
+    except ValueError:
+        pass
+    try:
+        dt = email.utils.parsedate_to_datetime(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return max(0.0, min((dt - datetime.now(timezone.utc)).total_seconds(), 15.0))
+    except Exception:
+        return None
+
+
+def _http_get(url: str, timeout: int = 40, attempts: int = 4) -> bytes:
     # No browser User-Agent: FRED stalls on one. urllib's default is fine.
     # A single 404 from fredgraph.csv dropped WALCL on the first Pages deploy
     # while the same URL answered 200 a minute later, so retry the blip.
     last: Exception | None = None
     for attempt in range(attempts):
+        delay: float | None = None
         try:
             req = urllib.request.Request(url, headers={})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -161,11 +181,15 @@ def _http_get(url: str, timeout: int = 40, attempts: int = 3) -> bytes:
             last = exc
             if exc.code not in (404, 408, 429, 500, 502, 503, 504) or attempt == attempts - 1:
                 raise
-        except (urllib.error.URLError, TimeoutError) as exc:
+            delay = _retry_after_seconds(exc.headers.get("Retry-After") if exc.headers else None)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             last = exc
             if attempt == attempts - 1:
                 raise
-        time.sleep(1.5 * (attempt + 1))
+        if delay is None:
+            base = 0.8 * (2 ** attempt)
+            delay = base + random.uniform(0.0, 0.35 * base)
+        time.sleep(delay)
     if last is not None:
         raise last
     raise RuntimeError(f"no response for {url}")
@@ -326,16 +350,19 @@ def fetch_walcl() -> dict[str, Any]:
 def fetch_tga() -> dict[str, Any]:
     start = _lookback_start()
     source = "Treasury Daily Treasury Statement, TGA closing balance"
+    extra: dict[str, Any] | None = None
     try:
         points = _dts_tga(start)
     except Exception as exc:
         points = fred_points_to_billions("WTREGEN", _fred_csv("WTREGEN", start))
-        source = f"FRED WTREGEN weekly TGA ({exc})"
+        source = f"FRED WTREGEN weekly TGA (fallback: {exc})"
+        extra = {"fallback": "fred_wtregen"}
     return _money_metric(
         "tga", points,
         name_zh="財政部現金 TGA", name_en="TREASURY TGA", kanji="庫",
         color="#ffb800", symbol="TGA", liquidity_sign=-1,
         source=source,
+        extra=extra,
     )
 
 
@@ -701,6 +728,17 @@ def _score_metric(built: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _stale_inputs(metrics: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
+    out: list[str] = []
+    for k in keys:
+        m = metrics.get(k)
+        if not isinstance(m, dict):
+            continue
+        if m.get("stale") or m.get("status") in {"stale", "error"} or m.get("fetch_error"):
+            out.append(k)
+    return out
+
+
 def attach_liquidity(metrics: dict[str, Any]) -> list[str]:
     """Fill ``net_liq`` and ``liq_score`` from series already on ``metrics``.
 
@@ -714,11 +752,24 @@ def attach_liquidity(metrics: dict[str, Any]) -> list[str]:
         return []
     written: list[str] = []
     net_metric = _net_metric(built)
+    stale_net = _stale_inputs(metrics, ("walcl", "tga", "rrp"))
+    if stale_net:
+        net_metric["stale_components"] = stale_net
+        net_metric["stale"] = True
+        lag_bits = ", ".join(
+            f"{k.upper()} {(metrics.get(k) or {}).get('as_of') or '?'}" for k in stale_net
+        )
+        net_metric["sub_label"] = f"{net_metric['sub_label']} · 滯後 {lag_bits}"
+        net_metric["sub_label_en"] = f"{net_metric['sub_label_en']} · Lag {lag_bits}"
     if _span_days(net_metric["history"]) >= 365:
         metrics["net_liq"] = net_metric
         written.append("net_liq")
     if built["score"] is not None:
         score_metric = _score_metric(built)
+        stale_all = _stale_inputs(metrics, wanted)
+        if stale_all:
+            score_metric["stale_components"] = stale_all
+            score_metric["stale"] = True
         if _span_days(score_metric["history"]) >= 365:
             metrics["liq_score"] = score_metric
             written.append("liq_score")
