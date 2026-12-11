@@ -59,7 +59,7 @@ MANIFEST_JSON = {
     ],
 }
 
-SERVICE_WORKER_JS = """const CACHE_NAME = 'edo-macro-v5';
+SERVICE_WORKER_JS = """const CACHE_NAME = 'edo-macro-v6';
 self.addEventListener('install', (e) => {
   self.skipWaiting();
 });
