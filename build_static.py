@@ -58,12 +58,16 @@ MANIFEST_JSON = {
     ],
 }
 
-SERVICE_WORKER_JS = """const CACHE_NAME = 'edo-macro-v3';
+SERVICE_WORKER_JS = """const CACHE_NAME = 'edo-macro-v4';
 self.addEventListener('install', (e) => {
   self.skipWaiting();
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(self.clients.claim());
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
 });
 // Network-first so an installed app sees the latest data.json, then cache if offline
 self.addEventListener('fetch', (e) => {
@@ -88,6 +92,23 @@ def _copy_icons() -> None:
         if not src.exists():
             raise SystemExit(f"Missing {src}")
         (DOCS_DIR / name).write_bytes(src.read_bytes())
+
+
+def _copy_static_extras() -> None:
+    """Copy theme files that sit beside the HTML shell.
+
+    The 水墨 painting is inline in index.html, which _write_site already emits.
+    Any extra svg/png/css/js dropped in static/ (icons excluded) is copied so
+    the built site and the service-worker cache can see it.
+    """
+    for src in STATIC_DIR.iterdir():
+        if not src.is_file():
+            continue
+        if src.name in ICON_FILES or src.suffix.lower() == ".html":
+            continue
+        if src.suffix.lower() not in {".svg", ".png", ".webp", ".css", ".js"}:
+            continue
+        (DOCS_DIR / src.name).write_bytes(src.read_bytes())
 
 
 def _pages_url() -> str:
@@ -203,6 +224,7 @@ def _write_site(envelope: dict[str, Any]) -> None:
     (DOCS_DIR / "manifest.json").write_text(json.dumps(MANIFEST_JSON, ensure_ascii=False, indent=2), encoding="utf-8")
     (DOCS_DIR / "sw.js").write_text(SERVICE_WORKER_JS, encoding="utf-8")
     _copy_icons()
+    _copy_static_extras()
     (DOCS_DIR / ".nojekyll").write_text("", encoding="utf-8")
     skip_flag = DOCS_DIR / ".skip-deploy"
     if skip_flag.exists():

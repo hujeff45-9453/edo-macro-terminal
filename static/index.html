@@ -14,8 +14,18 @@
 <link rel="apple-touch-icon" href="icon-180.png" sizes="180x180" />
 <title>市場指標 // MACRO TERMINAL</title>
 <script>
+try { localStorage.removeItem("edo-macro-sakura"); } catch (e) {}
 try {
-  localStorage.removeItem("edo-macro-sakura");
+  var theme = "oda";
+  var savedTheme = localStorage.getItem("edo-macro-theme");
+  if (savedTheme === "sumi" || savedTheme === "oda") theme = savedTheme;
+  document.documentElement.setAttribute("data-theme", theme);
+  var themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) themeMeta.setAttribute("content", theme === "sumi" ? "#FAFAF7" : "#030308");
+  var appleBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (appleBar) appleBar.setAttribute("content", theme === "sumi" ? "default" : "black-translucent");
+} catch (e) {}
+try {
   if (localStorage.getItem("edo-macro-lang") === "en") {
     document.documentElement.lang = "en";
     document.documentElement.classList.add("lang-en");
@@ -37,6 +47,8 @@ try {
     --neon-violet: #b366ff;
     --text-main: #eef3ff;
     --text-dim: #8b95b5;
+    --text-bright: #ffffff;
+    --tip-line: rgba(255, 255, 255, 0.12);
     --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
     --font-jp: 'Noto Serif TC', 'Noto Serif JP', 'PMingLiU', 'Yu Mincho', serif;
     --font-ui: 'Microsoft JhengHei UI', 'Segoe UI', system-ui, sans-serif;
@@ -283,6 +295,35 @@ try {
   .lang-toggle button.active {
     background: rgba(0, 245, 255, 0.18);
     color: var(--neon-cyan);
+  }
+  .theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    flex-shrink: 0;
+    background: rgba(10, 12, 22, 0.85);
+    border: 1px solid rgba(255, 46, 151, 0.65);
+    color: #fff;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 0 12px rgba(255, 46, 151, 0.28);
+  }
+  .theme-toggle .theme-kicker { color: var(--neon-sakura); font-weight: 700; }
+  .theme-name-sumi { display: none; }
+  [data-theme="sumi"] .theme-name-oda { display: none; }
+  [data-theme="sumi"] .theme-name-sumi { display: inline; }
+  .theme-toggle:hover {
+    box-shadow: 0 0 16px rgba(255, 46, 151, 0.5);
+  }
+  .theme-toggle:focus-visible {
+    outline: 2px solid var(--neon-cyan);
+    outline-offset: 2px;
   }
   html.lang-en .brand-title { letter-spacing: 1px; font-size: 22px; }
   html.lang-en .card-title-zh {
@@ -988,6 +1029,8 @@ try {
     .brand-title { font-size: 22px; letter-spacing: 3px; }
     .brand-title .sub-en { font-size: 9.5px; padding: 2px 6px; }
     .kamon-badge { width: 44px; height: 44px; }
+    .brand-group { flex-wrap: wrap; row-gap: 8px; }
+    .theme-toggle { padding: 4px 8px; font-size: 11.5px; }
     .header-controls { width: 100%; justify-content: space-between; }
     .cards-grid { grid-template-columns: 1fr; gap: 11px; }
     .spread-strip { grid-template-columns: repeat(2, 1fr); }
@@ -998,6 +1041,279 @@ try {
     .master-canvas-wrap { height: 280px; touch-action: none; }
     .chart-name { font-size: 16px; }
     .section-heading { gap: 8px; }
+  }
+
+  /* 水墨 — rice paper, ink wash, Tiffany frames. Default (織田) rules stay above. */
+  #sumi-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  #sumi-backdrop svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .ink-divider { display: none; }
+  [data-theme="sumi"] {
+    color-scheme: light;
+    --bg-obsidian: #FAFAF7;
+    --bg-panel: rgba(255, 252, 246, 0.9);
+    --bg-panel-hover: rgba(255, 253, 249, 0.97);
+    --border-dim: rgba(10, 186, 181, 0.55);
+    --neon-cyan: #0a5e5b;
+    --neon-pink: #6e3b48;
+    --neon-sakura: #7a5c64;
+    --neon-crimson: #9c2433;
+    --neon-gold: #8a6230;
+    --neon-jade: #1b6b45;
+    --neon-violet: #51486c;
+    --text-main: #1c1c1c;
+    --text-dim: #5c5852;
+    --text-bright: #1a1a1a;
+    --tip-line: rgba(10, 186, 181, 0.55);
+    --tiffany: #0ABAB5;
+  }
+  [data-theme="sumi"] body::before {
+    opacity: 0.85;
+    background-color: transparent;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.22'/%3E%3C/svg%3E"),
+      radial-gradient(ellipse at 8% 0%, rgba(70, 60, 45, 0.05), transparent 46%),
+      radial-gradient(ellipse at 100% 100%, rgba(10, 186, 181, 0.06), transparent 38%),
+      repeating-linear-gradient(0deg, rgba(60, 50, 35, 0.03) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgba(60, 50, 35, 0.02) 0 1px, transparent 1px 4px);
+    background-size: 180px 180px, auto, auto, 100% 3px, 4px 100%;
+  }
+  [data-theme="sumi"] #edo-backdrop { display: none; }
+  [data-theme="sumi"] #sumi-backdrop { display: block; }
+  [data-theme="sumi"] .katana-divider { display: none; }
+  [data-theme="sumi"] .ink-divider { display: flex; }
+  [data-theme="sumi"] .up,
+  [data-theme="sumi"] .down,
+  [data-theme="sumi"] .flat,
+  [data-theme="sumi"] .brand-title,
+  [data-theme="sumi"] .brand-title .sub-en,
+  [data-theme="sumi"] .spread-val,
+  [data-theme="sumi"] .liq-summary .liq-net-val,
+  [data-theme="sumi"] .liq-score,
+  [data-theme="sumi"] .section-heading h2,
+  [data-theme="sumi"] .card-seal,
+  [data-theme="sumi"] .card-val,
+  [data-theme="sumi"] .chart-kanji,
+  [data-theme="sumi"] .metric-card.is-stress .card-val {
+    text-shadow: none;
+  }
+  [data-theme="sumi"] .kamon-badge {
+    border-color: #0ABAB5;
+    background: #000;
+    box-shadow: 0 0 0 3px rgba(10, 186, 181, 0.18);
+  }
+  [data-theme="sumi"] .brand-title { color: #1a1a1a; }
+  [data-theme="sumi"] .brand-title .sub-en {
+    color: #0a5e5b;
+    border-color: #0ABAB5;
+    background: rgba(10, 186, 181, 0.08);
+  }
+  [data-theme="sumi"] .theme-toggle {
+    background: rgba(250, 250, 247, 0.92);
+    border: 1px solid #0ABAB5;
+    color: #1a1a1a;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .theme-toggle .theme-kicker { color: #0a5e5b; }
+  [data-theme="sumi"] .theme-toggle:hover { box-shadow: none; background: #fff; }
+  [data-theme="sumi"] .status-pill {
+    background: rgba(255, 252, 246, 0.9);
+    border: 1px solid #0ABAB5;
+    color: #1c1c1c;
+  }
+  [data-theme="sumi"] .live-dot { box-shadow: none; }
+  [data-theme="sumi"] .neon-btn {
+    background: rgba(255, 252, 246, 0.94);
+    border: 1px solid #0ABAB5;
+    color: #1a1a1a;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .neon-btn:hover {
+    background: #fff;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .neon-btn.is-busy {
+    opacity: 1;
+    filter: none;
+    background: rgba(250, 248, 242, 0.94);
+    color: #5c5346;
+    border-color: #8a6230;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .neon-btn.ghost {
+    background: rgba(255, 252, 246, 0.94);
+    border-color: #0ABAB5;
+    color: #1a1a1a;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .btn-spinner {
+    border-color: rgba(26, 26, 26, 0.18);
+    border-top-color: #0ABAB5;
+    border-right-color: #0ABAB5;
+  }
+  [data-theme="sumi"] .fresh-badge.close { color: #6a5a3a; }
+  [data-theme="sumi"] .lang-toggle { border-color: #0ABAB5; }
+  [data-theme="sumi"] .lang-toggle button.active {
+    background: rgba(10, 186, 181, 0.14);
+    color: #0a5e5b;
+  }
+  [data-theme="sumi"] .ink-divider {
+    position: relative;
+    width: 100%;
+    height: 32px;
+    margin: 2px 0 14px;
+    align-items: center;
+    overflow: hidden;
+  }
+  [data-theme="sumi"] .ink-divider svg { width: 100%; height: 28px; display: block; }
+  [data-theme="sumi"] .spread-box {
+    border: 1px solid #0ABAB5;
+    background: rgba(255, 252, 246, 0.92);
+  }
+  [data-theme="sumi"] .spread-val { color: #1a1a1a; }
+  [data-theme="sumi"] .liq-summary .liq-net-val,
+  [data-theme="sumi"] .liq-net-line { color: #6e5424; }
+  [data-theme="sumi"] .liq-panel-shell {
+    background: rgba(250, 248, 242, 0.97);
+    border: 1px solid #0ABAB5;
+    box-shadow: 0 16px 40px rgba(40, 36, 28, 0.12);
+  }
+  [data-theme="sumi"] .liq-panel-shell.is-tight { border-color: #9c2433; }
+  [data-theme="sumi"] .liq-panel-shell.is-loose { border-color: #1b6b45; }
+  [data-theme="sumi"] .liq-panel-shell.is-neutral { border-color: #0ABAB5; }
+  [data-theme="sumi"] .liq-close,
+  [data-theme="sumi"] .close-btn {
+    background: transparent;
+    border: 1px solid #0ABAB5;
+    color: #1a1a1a;
+  }
+  [data-theme="sumi"] .close-btn:hover {
+    background: rgba(156, 36, 51, 0.08);
+    border-color: #9c2433;
+    color: #6e1522;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .liq-chart-box,
+  [data-theme="sumi"] .liq-mini {
+    border: 1px solid #0ABAB5;
+    background: rgba(255, 252, 246, 0.72);
+  }
+  [data-theme="sumi"] .liq-chip {
+    border-color: #0ABAB5;
+    color: #1c1c1c;
+  }
+  [data-theme="sumi"] .liq-chip.up { border-color: #1b6b45; color: #1b6b45; }
+  [data-theme="sumi"] .liq-chip.down { border-color: #9c2433; color: #9c2433; }
+  [data-theme="sumi"] .liq-warn {
+    color: #6e1522;
+    background: rgba(156, 36, 51, 0.08);
+    border-color: #9c2433;
+  }
+  [data-theme="sumi"] .section-heading h2 { color: #1a1a1a; }
+  [data-theme="sumi"] .tab-btn {
+    background: rgba(255, 252, 246, 0.92);
+    border: 1px solid #0ABAB5;
+    color: #3a3834;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .tab-btn:hover {
+    color: #1a1a1a;
+    border-color: #0ABAB5;
+    box-shadow: none;
+    background: #fff;
+  }
+  [data-theme="sumi"] .tab-btn.active,
+  [data-theme="sumi"] .tab-btn.compare.active {
+    background: rgba(10, 186, 181, 0.14);
+    border-color: #0ABAB5;
+    color: #0a5e5b;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .metric-card {
+    border: 1px solid #0ABAB5;
+    background: rgba(255, 252, 246, 0.92);
+  }
+  [data-theme="sumi"] .metric-card::before,
+  [data-theme="sumi"] .metric-card::after { border-color: #0ABAB5; }
+  [data-theme="sumi"] .metric-card .top-glow-line {
+    background: linear-gradient(90deg, transparent, #0ABAB5, transparent);
+  }
+  [data-theme="sumi"] .metric-card:hover {
+    border-color: #0ABAB5;
+    background: #fffdf8;
+    box-shadow: 0 10px 24px rgba(40, 36, 28, 0.08);
+  }
+  [data-theme="sumi"] .metric-card.is-stale { border-color: #8a6230; }
+  [data-theme="sumi"] .stale-asof { border-color: #8a6230; }
+  [data-theme="sumi"] .card-title-zh,
+  [data-theme="sumi"] .card-val,
+  [data-theme="sumi"] .chart-name { color: #141414; }
+  [data-theme="sumi"] .metric-card.is-stress .card-val { color: #9c2433; }
+  [data-theme="sumi"] .card-seal {
+    background: rgba(250, 250, 247, 0.8);
+    border-color: #0ABAB5;
+    color: #0a5e5b;
+  }
+  [data-theme="sumi"] .card-curve { color: var(--text-dim); }
+  [data-theme="sumi"] .modal-backdrop {
+    background: rgba(250, 247, 240, 0.72);
+  }
+  [data-theme="sumi"] .modal-shell {
+    background: rgba(250, 248, 242, 0.98);
+    border: 1px solid #0ABAB5;
+    box-shadow: 0 16px 40px rgba(40, 36, 28, 0.12);
+  }
+  [data-theme="sumi"] .modal-shell::before,
+  [data-theme="sumi"] .modal-shell::after { border-color: #0ABAB5; }
+  [data-theme="sumi"] .modal-top-bar,
+  [data-theme="sumi"] .stat-rows,
+  [data-theme="sumi"] .footer-bar { border-color: rgba(10, 186, 181, 0.45); }
+  [data-theme="sumi"] .chart-kanji {
+    color: #1a1a1a;
+    border-color: #0ABAB5;
+  }
+  [data-theme="sumi"] .master-canvas-wrap {
+    background: rgba(255, 252, 246, 0.88);
+    border: 1px solid #0ABAB5;
+  }
+  [data-theme="sumi"] #chart-tooltip {
+    background: rgba(250, 248, 242, 0.98);
+    border: 1px solid #0ABAB5;
+    box-shadow: 0 8px 20px rgba(40, 36, 28, 0.1);
+    color: #1a1a1a;
+  }
+  [data-theme="sumi"] .inspector-panel {
+    background: rgba(255, 252, 246, 0.9);
+    border: 1px solid #0ABAB5;
+  }
+  [data-theme="sumi"] .inspector-delta {
+    background: rgba(10, 186, 181, 0.06);
+    border-color: #0ABAB5;
+  }
+  [data-theme="sumi"] .stat-row span:last-child { color: #1a1a1a; }
+  [data-theme="sumi"] .range-track { background: rgba(28, 28, 28, 0.08); }
+  [data-theme="sumi"] .range-fill {
+    background: linear-gradient(90deg, #d5e8e6, #0ABAB5);
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .edo-note {
+    color: #3a3834;
+    background: rgba(10, 186, 181, 0.06);
+    border-left-color: #0ABAB5;
+  }
+  [data-theme="sumi"] ::selection {
+    background: rgba(10, 186, 181, 0.28);
+    color: #1a1a1a;
   }
 </style>
 </head>
@@ -1202,6 +1518,74 @@ try {
   </svg>
 </div>
 
+<!-- 水墨畫：遠山、中景、近坡、煙嵐、松。留白在上，供看板閱讀。 -->
+<div id="sumi-backdrop" aria-hidden="true">
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="sumiFar" x="-8%" y="-8%" width="116%" height="116%">
+        <feGaussianBlur stdDeviation="7"/>
+      </filter>
+      <filter id="sumiMid" x="-6%" y="-6%" width="112%" height="112%">
+        <feGaussianBlur stdDeviation="1.4"/>
+      </filter>
+      <linearGradient id="mistFade" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#FAFAF7" stop-opacity="0"/>
+        <stop offset="45%" stop-color="#FAFAF7" stop-opacity="0.72"/>
+        <stop offset="100%" stop-color="#FAFAF7" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <g filter="url(#sumiFar)" fill="#8a8680" opacity="0.28">
+      <path d="M0,470 L70,450 L130,400 L190,445 L270,360 L340,420 L430,330 L510,400 L600,300 L690,385 L790,270 L880,360 L980,290 L1080,380 L1180,310 L1280,400 L1380,340 L1480,420 L1600,360 L1600,620 L0,620 Z"/>
+    </g>
+    <g filter="url(#sumiMid)" fill="#4a4742" opacity="0.34">
+      <path d="M0,560 L90,530 L160,470 L240,520 L320,430 L400,500 L500,390 L590,480 L700,360 L800,470 L910,340 L1010,450 L1120,370 L1230,480 L1340,400 L1460,500 L1600,430 L1600,760 L0,760 Z"/>
+    </g>
+    <ellipse cx="820" cy="560" rx="760" ry="70" fill="url(#mistFade)"/>
+    <g fill="#1c1c1c" opacity="0.55">
+      <path d="M0,700 L60,660 L130,700 L200,620 L280,690 L360,600 L450,680 L540,590 L640,700 L740,610 L860,710 L980,600 L1100,690 L1220,580 L1340,680 L1460,620 L1600,690 L1600,900 L0,900 Z"/>
+    </g>
+    <g fill="none" stroke="#1a1a1a" stroke-linecap="round" opacity="0.45">
+      <path d="M200,620 C280,560 340,640 420,590" stroke-width="1.4"/>
+      <path d="M860,600 C940,540 1020,640 1120,560" stroke-width="1.6"/>
+      <path d="M1280,590 C1360,540 1440,630 1540,570" stroke-width="1.2"/>
+    </g>
+    <g fill="#141414" opacity="0.62">
+      <g transform="translate(150,690)">
+        <polygon points="0,-78 16,-28 -16,-28"/>
+        <polygon points="0,-52 22,-4 -22,-4"/>
+        <polygon points="0,-26 26,18 -26,18"/>
+        <rect x="-2.2" y="18" width="4.4" height="18"/>
+      </g>
+      <g transform="translate(196,708) scale(0.72)">
+        <polygon points="0,-78 16,-28 -16,-28"/>
+        <polygon points="0,-52 22,-4 -22,-4"/>
+        <polygon points="0,-26 26,18 -26,18"/>
+        <rect x="-2.2" y="18" width="4.4" height="18"/>
+      </g>
+      <g transform="translate(118,712) scale(0.55)">
+        <polygon points="0,-78 16,-28 -16,-28"/>
+        <polygon points="0,-52 22,-4 -22,-4"/>
+        <polygon points="0,-26 26,18 -26,18"/>
+        <rect x="-2.2" y="18" width="4.4" height="18"/>
+      </g>
+    </g>
+    <g fill="none" stroke="#2a2a2a" stroke-linecap="round" opacity="0.28">
+      <path d="M40,820 C220,808 380,832 560,814" stroke-width="1.1"/>
+      <path d="M80,844 C300,830 520,858 760,838" stroke-width="0.8"/>
+      <path d="M900,826 C1100,812 1280,840 1520,820" stroke-width="1"/>
+    </g>
+    <g fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round" opacity="0.35">
+      <path d="M1180,210 C1192,204 1204,214 1214,206"/>
+      <path d="M1236,168 C1246,160 1258,172 1270,162"/>
+    </g>
+    <g transform="translate(1468,748)" opacity="0.4">
+      <rect width="48" height="48" fill="none" stroke="#8c2f2f" stroke-width="2"/>
+      <text x="24" y="21" text-anchor="middle" font-family="serif" font-size="15" fill="#8c2f2f">水</text>
+      <text x="24" y="40" text-anchor="middle" font-family="serif" font-size="15" fill="#8c2f2f">墨</text>
+    </g>
+  </svg>
+</div>
+
 <!-- Slow-Drifting Pink Breathing-Light Sakura Canvas -->
 <canvas id="sakura-canvas"></canvas>
 
@@ -1214,6 +1598,18 @@ try {
       <div class="kamon-badge" title="織田木瓜紋 // 織田信長家紋">
         <img src="icon.svg" alt="織田木瓜" width="52" height="52" />
       </div>
+      <button type="button" id="btn-theme" class="theme-toggle" onclick="toggleTheme()" aria-label="佈景：織田" aria-pressed="false">
+        <span class="theme-kicker">佈景：</span><span class="theme-name theme-name-oda">織田</span><span class="theme-name theme-name-sumi">水墨</span>
+      </button>
+      <script>
+      (function () {
+        var sumi = document.documentElement.getAttribute("data-theme") === "sumi";
+        var btn = document.getElementById("btn-theme");
+        if (!btn) return;
+        btn.setAttribute("aria-label", sumi ? "佈景：水墨" : "佈景：織田");
+        btn.setAttribute("aria-pressed", sumi ? "true" : "false");
+      })();
+      </script>
       <div class="brand-title">
         <span id="brand-name" data-i18n="brand">市場指標</span>
         <span class="sub-en">MACRO TERMINAL</span>
@@ -1274,6 +1670,17 @@ try {
             fill="none" stroke="#ff4da6" stroke-width="1.25" stroke-opacity="0.88"/>
     </svg>
     <div class="katana-sheen"></div>
+  </div>
+
+  <div class="ink-divider" aria-hidden="true">
+    <svg viewBox="0 0 1500 32" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M6,15 C90,8 150,22 280,13 C430,3 500,24 680,12 C860,1 940,25 1140,13 C1280,5 1380,20 1494,11 C1380,24 1280,10 1140,19 C940,30 860,8 680,18 C500,28 430,10 280,19 C150,26 90,12 6,20 Z" fill="#1c1c1c" opacity="0.78"/>
+      <path d="M8,22 C240,28 520,16 860,23 C1140,29 1320,18 1492,22" fill="none" stroke="#0ABAB5" stroke-width="1.15" stroke-linecap="round"/>
+      <circle cx="46" cy="8" r="1.5" fill="#1a1a1a" opacity="0.45"/>
+      <circle cx="210" cy="26" r="1.1" fill="#1a1a1a" opacity="0.35"/>
+      <circle cx="990" cy="6" r="1.3" fill="#1a1a1a" opacity="0.4"/>
+      <circle cx="1410" cy="27" r="1.15" fill="#1a1a1a" opacity="0.32"/>
+    </svg>
   </div>
 
   <!-- Macro Derived Risk & Spread Bar (5 KPIs) -->
@@ -1777,6 +2184,32 @@ function setRefreshBusy(busy) {
   if (label) label.textContent = refreshButtonLabel(busy);
 }
 
+function isSumiTheme() {
+  return document.documentElement.getAttribute("data-theme") === "sumi";
+}
+
+function syncThemeControl() {
+  const btn = document.getElementById("btn-theme");
+  const sumi = isSumiTheme();
+  const label = sumi ? "水墨" : "織田";
+  if (btn) {
+    btn.setAttribute("aria-label", "佈景：" + label);
+    btn.setAttribute("aria-pressed", sumi ? "true" : "false");
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", sumi ? "#FAFAF7" : "#030308");
+  const apple = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (apple) apple.setAttribute("content", sumi ? "default" : "black-translucent");
+}
+
+function toggleTheme() {
+  const next = isSumiTheme() ? "oda" : "sumi";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("edo-macro-theme", next); } catch (e) {}
+  syncThemeControl();
+  if (appData) renderAll();
+}
+
 function applyChrome() {
   document.documentElement.lang = lang === "en" ? "en" : "zh-Hant";
   document.documentElement.classList.toggle("lang-en", lang === "en");
@@ -1796,6 +2229,7 @@ function applyChrome() {
     const label = refreshBtn.querySelector(".btn-label");
     if (label) label.textContent = refreshButtonLabel(false);
   }
+  syncThemeControl();
 }
 
 function setLang(next) {
@@ -2639,8 +3073,8 @@ function renderInspector() {
 
   const valEl = document.getElementById("insp-val");
   valEl.textContent = m.display_override || `${fmtVal(m, m.value)} ${m.unit}`;
-  valEl.style.color = "#fff";
-  valEl.style.textShadow = `0 0 18px ${m.color}, 0 0 6px ${m.color}`;
+  valEl.style.color = "var(--text-bright)";
+  valEl.style.textShadow = isSumiTheme() ? "none" : `0 0 18px ${m.color}, 0 0 6px ${m.color}`;
   valEl.style.fontSize = m.display_override ? "25px" : "32px";
 
   document.getElementById("insp-sub").textContent = metricSub(m) || `${metricNameAlt(m)} (${m.symbol})`;
@@ -2796,6 +3230,87 @@ function normalizePct(pts) {
   return pts.map(p => ({ date: p.date, value: ((p.value - base) / base) * 100.0 }));
 }
 
+function chartInk(color) {
+  if (!isSumiTheme()) return color;
+  const map = {
+    "#00f5ff": "#0a6e78",
+    "#00ff9d": "#146b45",
+    "#ff2a85": "#8e2d4a",
+    "#ff2a6d": "#8e2d4a",
+    "#ff4da6": "#8e3d5c",
+    "#b366ff": "#5a4d86",
+    "#ffb800": "#8a5a12",
+    "#ffd700": "#8a6414",
+    "#ff9e00": "#9a5410",
+    "#ff6b35": "#a34722",
+    "#ff2244": "#9c2433",
+    "#f43f5e": "#9c2433",
+    "#38bdf8": "#1a6788",
+    "#a3e635": "#4d6a12",
+    "#2dd4bf": "#0a6e6a",
+    "#818cf8": "#3d4a90",
+    "#d8e6ff": "#4e596b",
+    "#7dd3fc": "#1a6a88",
+    "#ffd0d8": "#9c2433"
+  };
+  const hex = String(color || "").trim().toLowerCase();
+  if (map[hex]) return map[hex];
+  if (Object.values(map).indexOf(hex) >= 0) return hex;
+  const m = hex.match(/^#([0-9a-f]{6})$/);
+  if (!m) return "#1a1a1a";
+  const n = parseInt(m[1], 16);
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v * 0.42)));
+  const h = (v) => clamp(v).toString(16).padStart(2, "0");
+  return "#" + h((n >> 16) & 255) + h((n >> 8) & 255) + h(n & 255);
+}
+
+function chartPalette() {
+  if (!isSumiTheme()) {
+    return {
+      grid: "rgba(255, 255, 255, 0.065)",
+      gridV: "rgba(255, 255, 255, 0.04)",
+      zero: "rgba(255, 255, 255, 0.25)",
+      axis: "#8894b8",
+      axisDim: "#7a86a8",
+      dot: "#ffffff",
+      badgeText: "#040408",
+      hover: "rgba(0, 245, 255, 0.55)",
+      hi: "rgba(0, 255, 157, 0.35)",
+      lo: "rgba(255, 34, 68, 0.35)",
+      stress: "#ff2244",
+      forecast: "#7dd3fc",
+      forecastMark: "rgba(125, 211, 252, 0.7)",
+      forecastLabelBg: "#071018",
+      fomcFill: "#fff7d6",
+      fomcText: "#d7c07a",
+      legend: "#e8eefc",
+      zeroLabel: "#d7c07a",
+      sparkZero: "rgba(255,255,255,0.45)"
+    };
+  }
+  return {
+    grid: "rgba(28, 28, 28, 0.16)",
+    gridV: "rgba(28, 28, 28, 0.1)",
+    zero: "rgba(28, 28, 28, 0.4)",
+    axis: "#3f3d39",
+    axisDim: "#4e4b46",
+    dot: "#1a1a1a",
+    badgeText: "#fafaf7",
+    hover: "rgba(10, 186, 181, 0.9)",
+    hi: "rgba(20, 107, 69, 0.7)",
+    lo: "rgba(156, 36, 51, 0.65)",
+    stress: "#9c2433",
+    forecast: "#0a6e78",
+    forecastMark: "rgba(10, 186, 181, 0.8)",
+    forecastLabelBg: "#f4f1ea",
+    fomcFill: "#1c1c1c",
+    fomcText: "#3f3d39",
+    legend: "#1c1c1c",
+    zeroLabel: "#5c4a32",
+    sparkZero: "rgba(28, 28, 28, 0.4)"
+  };
+}
+
 function drawSparkline(canvasId, history, color, style) {
   const canvas = document.getElementById(canvasId);
   if (!canvas || !history.length) return;
@@ -2810,6 +3325,8 @@ function drawSparkline(canvasId, history, color, style) {
   canvas.height = h * dpr;
   const ctx = canvas.getContext("2d");
   ctx.scale(dpr, dpr);
+  color = chartInk(color);
+  const pal = chartPalette();
 
   const vals = pts.map(p => p.value);
   let minV = Math.min(...vals);
@@ -2853,7 +3370,7 @@ function drawSparkline(canvasId, history, color, style) {
 
   ctx.save();
   ctx.shadowColor = color;
-  ctx.shadowBlur = 10;
+  ctx.shadowBlur = isSumiTheme() ? 0 : 10;
   ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -2865,7 +3382,7 @@ function drawSparkline(canvasId, history, color, style) {
     const y0 = yOfSpark(0);
     ctx.save();
     ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.strokeStyle = pal.sparkZero;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(2, y0);
@@ -2873,7 +3390,7 @@ function drawSparkline(canvasId, history, color, style) {
     ctx.stroke();
     ctx.restore();
     ctx.save();
-    ctx.strokeStyle = "#ff2244";
+    ctx.strokeStyle = pal.stress;
     ctx.lineWidth = 2;
     ctx.beginPath();
     let drawing = false;
@@ -2892,8 +3409,8 @@ function drawSparkline(canvasId, history, color, style) {
   const last = coords[coords.length - 1];
   ctx.save();
   ctx.shadowColor = color;
-  ctx.shadowBlur = 12;
-  ctx.fillStyle = "#ffffff";
+  ctx.shadowBlur = isSumiTheme() ? 0 : 12;
+  ctx.fillStyle = pal.dot;
   ctx.beginPath();
   ctx.arc(last.x, last.y, 2.8, 0, Math.PI * 2);
   ctx.fill();
@@ -2909,35 +3426,35 @@ function buildMasterSeries() {
   if (!appData) return [];
   if (chartMode === "oil") {
     return [
-      { key: "brent", label: t("brent"), color: "#00ff9d", unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.brent?.history, rangeDays) },
-      { key: "wti", label: t("wti"), color: "#ff9e00", unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.wti?.history, rangeDays) }
+      { key: "brent", label: t("brent"), color: chartInk("#00ff9d"), unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.brent?.history, rangeDays) },
+      { key: "wti", label: t("wti"), color: chartInk("#ff9e00"), unit: "USD", decimals: 2, pts: sliceByDays(appData.metrics.wti?.history, rangeDays) }
     ];
   }
   if (chartMode === "vix") {
     return [
-      { key: "vix", label: "VIX (30D)", color: "#ff2a85", unit: "pts", decimals: 2, pts: sliceByDays(appData.metrics.vix?.history, rangeDays) },
-      { key: "vix3m", label: "VIX3M (3M)", color: "#b366ff", unit: "pts", decimals: 2, pts: sliceByDays(appData.metrics.vix3m?.history, rangeDays) }
+      { key: "vix", label: "VIX (30D)", color: chartInk("#ff2a85"), unit: "pts", decimals: 2, pts: sliceByDays(appData.metrics.vix?.history, rangeDays) },
+      { key: "vix3m", label: "VIX3M (3M)", color: chartInk("#b366ff"), unit: "pts", decimals: 2, pts: sliceByDays(appData.metrics.vix3m?.history, rangeDays) }
     ];
   }
   if (chartMode === "rates") {
     return [
-      { key: "us10y", label: "US 10Y Yield", color: "#00f5ff", unit: "%", decimals: 3, pts: sliceByDays(appData.metrics.us10y?.history, rangeDays) },
-      { key: "fed", label: "FED EFFR", color: "#ffb800", unit: "%", decimals: 2, pts: sliceStep(appData.metrics.fed?.history, rangeDays) }
+      { key: "us10y", label: "US 10Y Yield", color: chartInk("#00f5ff"), unit: "%", decimals: 3, pts: sliceByDays(appData.metrics.us10y?.history, rangeDays) },
+      { key: "fed", label: "FED EFFR", color: chartInk("#ffb800"), unit: "%", decimals: 2, pts: sliceStep(appData.metrics.fed?.history, rangeDays) }
     ];
   }
   if (chartMode === "metals") {
     return [
-      { key: "gold", label: t("gold"), color: "#ffd700", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.gold?.history, rangeDays)) },
-      { key: "silver", label: t("silver"), color: "#d8e6ff", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.silver?.history, rangeDays)) },
-      { key: "copper", label: t("copper"), color: "#ff6b35", unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.copper?.history, rangeDays)) }
+      { key: "gold", label: t("gold"), color: chartInk("#ffd700"), unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.gold?.history, rangeDays)) },
+      { key: "silver", label: t("silver"), color: chartInk("#d8e6ff"), unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.silver?.history, rangeDays)) },
+      { key: "copper", label: t("copper"), color: chartInk("#ff6b35"), unit: "%", decimals: 2, pts: normalizePct(sliceByDays(appData.metrics.copper?.history, rangeDays)) }
     ];
   }
   if (chartMode === "aaii") {
     const rawPts = sliceByDays(appData.metrics.aaii?.history, rangeDays);
     return [
-      { key: "aaii_bull", label: t("bull"), color: "#00ff9d", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bullish })) },
-      { key: "aaii_bear", label: t("bear"), color: "#ff2244", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bearish })) },
-      { key: "aaii_spread", label: t("spread"), color: "#ffb800", unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.value })) }
+      { key: "aaii_bull", label: t("bull"), color: chartInk("#00ff9d"), unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bullish })) },
+      { key: "aaii_bear", label: t("bear"), color: chartInk("#ff2244"), unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.bearish })) },
+      { key: "aaii_spread", label: t("spread"), color: chartInk("#ffb800"), unit: "%", decimals: 1, pts: rawPts.map(p => ({ date: p.date, value: p.value })) }
     ];
   }
   const m = appData.metrics[selectedKey];
@@ -2947,7 +3464,7 @@ function buildMasterSeries() {
     {
       key: selectedKey,
       label: metricName(m),
-      color: m.color || "#00f5ff",
+      color: chartInk(m.color || "#00f5ff"),
       unit: m.unit,
       decimals: m.decimals ?? 2,
       step,
@@ -3009,6 +3526,8 @@ function drawFedStepChart(canvas, series) {
   canvas.height = h * dpr;
   const ctx = canvas.getContext("2d");
   ctx.scale(dpr, dpr);
+  const pal = chartPalette();
+  const ink = isSumiTheme();
 
   const hist = (series.pts || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
   if (!hist.length) return;
@@ -3057,12 +3576,12 @@ function drawFedStepChart(canvas, series) {
     const frac = i / 5;
     const y = padT + frac * plotH;
     const v = yMax - frac * (yMax - yMin);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.065)";
+    ctx.strokeStyle = pal.grid;
     ctx.beginPath();
     ctx.moveTo(padL, y);
     ctx.lineTo(w - padR, y);
     ctx.stroke();
-    ctx.fillStyle = "#8894b8";
+    ctx.fillStyle = pal.axis;
     ctx.fillText(v.toFixed(series.decimals) + "%", w - padR + 8, y);
   }
 
@@ -3073,12 +3592,12 @@ function drawFedStepChart(canvas, series) {
     const t = t0 + (i / (labelCount - 1)) * (t1 - t0);
     const day = new Date(t).toISOString().slice(0, 10);
     const x = xOf(day);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.strokeStyle = pal.gridV;
     ctx.beginPath();
     ctx.moveTo(x, padT);
     ctx.lineTo(x, padT + plotH);
     ctx.stroke();
-    ctx.fillStyle = "#7a86a8";
+    ctx.fillStyle = pal.axisDim;
     ctx.fillText(day.slice(2, 7), x, padT + plotH + 8);
   }
 
@@ -3108,7 +3627,7 @@ function drawFedStepChart(canvas, series) {
 
   ctx.save();
   ctx.shadowColor = series.color;
-  ctx.shadowBlur = 12;
+  ctx.shadowBlur = ink ? 0 : 12;
   ctx.strokeStyle = series.color;
   ctx.lineWidth = 2.6;
   ctx.lineJoin = "miter";
@@ -3121,7 +3640,7 @@ function drawFedStepChart(canvas, series) {
     const dashed = traceStep(futureSteps, null);
     ctx.save();
     ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = "#7dd3fc";
+    ctx.strokeStyle = pal.forecast;
     ctx.lineWidth = 2;
     ctx.beginPath();
     dashed.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
@@ -3131,7 +3650,7 @@ function drawFedStepChart(canvas, series) {
       const x = xOf(m.meeting_date);
       ctx.save();
       ctx.setLineDash([2, 3]);
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.7)";
+      ctx.strokeStyle = pal.forecastMark;
       ctx.beginPath();
       ctx.moveTo(x, padT);
       ctx.lineTo(x, padT + plotH);
@@ -3140,10 +3659,10 @@ function drawFedStepChart(canvas, series) {
       const y = yOf(Number(m.implied_rate));
       const label = `${m.meeting_date.slice(5)} ${Number(m.implied_rate).toFixed(2)}%`;
       ctx.font = "bold 11px 'JetBrains Mono', Consolas, monospace";
-      ctx.fillStyle = "#071018";
+      ctx.fillStyle = pal.forecastLabelBg;
       const tw = ctx.measureText(label).width + 8;
       ctx.fillRect(x + 4, y - 16, tw, 15);
-      ctx.fillStyle = "#7dd3fc";
+      ctx.fillStyle = pal.forecast;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillText(label, x + 8, y - 8);
@@ -3159,14 +3678,14 @@ function drawFedStepChart(canvas, series) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = "#fff7d6";
+    ctx.fillStyle = pal.fomcFill;
     ctx.strokeStyle = series.color;
     ctx.lineWidth = 1.2;
     ctx.fillRect(-4.5, -4.5, 9, 9);
     ctx.strokeRect(-4.5, -4.5, 9, 9);
     ctx.restore();
     if (x - lastLabelX > 46) {
-      ctx.fillStyle = "#d7c07a";
+      ctx.fillStyle = pal.fomcText;
       ctx.font = "10px 'JetBrains Mono', Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
@@ -3180,18 +3699,18 @@ function drawFedStepChart(canvas, series) {
   ctx.textBaseline = "top";
   ctx.fillStyle = series.color;
   ctx.fillRect(padL + 4, 8, 14, 3);
-  ctx.fillStyle = "#e8eefc";
+  ctx.fillStyle = pal.legend;
   ctx.fillText(t("fomcMark"), padL + 22, 3);
   if (future.length) {
     const lx = padL + 22 + ctx.measureText(t("fomcMark")).width + 16;
-    ctx.strokeStyle = "#7dd3fc";
+    ctx.strokeStyle = pal.forecast;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
     ctx.moveTo(lx, 10);
     ctx.lineTo(lx + 16, 10);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = "#7dd3fc";
+    ctx.fillStyle = pal.forecast;
     ctx.fillText(t("fomcImplied"), lx + 20, 3);
   }
 
@@ -3200,14 +3719,14 @@ function drawFedStepChart(canvas, series) {
     const v = stepValueAt(masterLayout.steps, hoverDay);
     ctx.save();
     ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = "rgba(0, 245, 255, 0.55)";
+    ctx.strokeStyle = pal.hover;
     ctx.beginPath();
     ctx.moveTo(x, padT);
     ctx.lineTo(x, padT + plotH);
     ctx.stroke();
     ctx.restore();
     if (v != null) {
-      ctx.fillStyle = "#fff";
+      ctx.fillStyle = pal.dot;
       ctx.beginPath();
       ctx.arc(x, yOf(v), 4, 0, Math.PI * 2);
       ctx.fill();
@@ -3233,6 +3752,8 @@ function drawMasterChart() {
   canvas.height = h * dpr;
   const ctx = canvas.getContext("2d");
   ctx.scale(dpr, dpr);
+  const pal = chartPalette();
+  const ink = isSumiTheme();
 
   const padL = 14, padR = 70, padT = 24, padB = 30;
   const plotW = w - padL - padR;
@@ -3277,14 +3798,14 @@ function drawMasterChart() {
     const y = padT + frac * plotH;
     const v = yMax - frac * (yMax - yMin);
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.065)";
+    ctx.strokeStyle = pal.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(padL, y);
     ctx.lineTo(w - padR, y);
     ctx.stroke();
 
-    ctx.fillStyle = "#8894b8";
+    ctx.fillStyle = pal.axis;
     const dec = masterSeriesList[0].decimals;
     const suffix = chartMode === "metals" ? "%" : "";
     ctx.fillText(v.toFixed(dec) + suffix, w - padR + 8, y);
@@ -3294,7 +3815,7 @@ function drawMasterChart() {
     const y0 = yOf(0);
     ctx.save();
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+    ctx.strokeStyle = pal.zero;
     ctx.beginPath(); ctx.moveTo(padL, y0); ctx.lineTo(w - padR, y0); ctx.stroke();
     ctx.restore();
   }
@@ -3309,12 +3830,12 @@ function drawMasterChart() {
   for (let i = 0; i < labelCount; i++) {
     const idx = Math.round((i / Math.max(1, labelCount - 1)) * (dates.length - 1));
     const x = xOf(idx);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.strokeStyle = pal.gridV;
     ctx.beginPath();
     ctx.moveTo(x, padT);
     ctx.lineTo(x, padT + plotH);
     ctx.stroke();
-    ctx.fillStyle = "#7a86a8";
+    ctx.fillStyle = pal.axisDim;
     ctx.fillText(axisLabel(dates[idx]), x, padT + plotH + 8);
   }
 
@@ -3323,9 +3844,9 @@ function drawMasterChart() {
     const yLo = yOf(rawMin);
     ctx.save();
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = "rgba(0, 255, 157, 0.35)";
+    ctx.strokeStyle = pal.hi;
     ctx.beginPath(); ctx.moveTo(padL, yHi); ctx.lineTo(w - padR, yHi); ctx.stroke();
-    ctx.strokeStyle = "rgba(255, 34, 68, 0.35)";
+    ctx.strokeStyle = pal.lo;
     ctx.beginPath(); ctx.moveTo(padL, yLo); ctx.lineTo(w - padR, yLo); ctx.stroke();
     ctx.restore();
   }
@@ -3350,7 +3871,7 @@ function drawMasterChart() {
 
     ctx.save();
     ctx.shadowColor = s.color;
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = ink ? 0 : 14;
     ctx.strokeStyle = s.color;
     ctx.lineWidth = 2.4;
     ctx.lineJoin = "round";
@@ -3361,10 +3882,10 @@ function drawMasterChart() {
 
     if (s.zeroLine) {
       ctx.save();
-      ctx.strokeStyle = "#ff2244";
+      ctx.strokeStyle = pal.stress;
       ctx.lineWidth = 2.6;
-      ctx.shadowColor = "#ff2244";
-      ctx.shadowBlur = 8;
+      ctx.shadowColor = pal.stress;
+      ctx.shadowBlur = ink ? 0 : 8;
       ctx.beginPath();
       let drawing = false;
       validPts.forEach(p => {
@@ -3377,7 +3898,7 @@ function drawMasterChart() {
       });
       ctx.stroke();
       ctx.restore();
-      ctx.fillStyle = "#d7c07a";
+      ctx.fillStyle = pal.zeroLabel;
       ctx.font = "11px 'JetBrains Mono', Consolas, monospace";
       ctx.textAlign = "left";
       ctx.textBaseline = "bottom";
@@ -3387,8 +3908,8 @@ function drawMasterChart() {
     const last = validPts[validPts.length - 1];
     ctx.save();
     ctx.shadowColor = s.color;
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = "#ffffff";
+    ctx.shadowBlur = ink ? 0 : 12;
+    ctx.fillStyle = pal.dot;
     ctx.beginPath();
     ctx.arc(last.x, last.y, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -3397,7 +3918,7 @@ function drawMasterChart() {
     const badgeTxt = last.v.toFixed(s.decimals) + (chartMode === "metals" ? "%" : (s.zeroLine ? "bp" : ""));
     ctx.fillStyle = s.color;
     ctx.fillRect(w - padR + 4, last.y - 9, 62, 18);
-    ctx.fillStyle = "#040408";
+    ctx.fillStyle = pal.badgeText;
     ctx.font = "bold 11px 'JetBrains Mono', Consolas, monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -3420,7 +3941,7 @@ function drawMasterChart() {
     const cx = xOf(hoverIdx);
     ctx.save();
     ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = "rgba(0, 245, 255, 0.55)";
+    ctx.strokeStyle = pal.hover;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(cx, padT);
@@ -3434,8 +3955,8 @@ function drawMasterChart() {
       const cy = yOf(v);
       ctx.save();
       ctx.shadowColor = s.color;
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = "#ffffff";
+      ctx.shadowBlur = ink ? 0 : 16;
+      ctx.fillStyle = pal.dot;
       ctx.strokeStyle = s.color;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
@@ -3468,7 +3989,7 @@ function drawMasterChart() {
         tip.style.display = "none";
         return;
       }
-      tip.innerHTML = `<div style="color:var(--neon-gold);border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:3px;margin-bottom:3px">${day}</div><strong style="color:#fff">${Number(value).toFixed(2)} %</strong>`;
+      tip.innerHTML = `<div style="color:var(--neon-gold);border-bottom:1px solid var(--tip-line);padding-bottom:3px;margin-bottom:3px">${day}</div><strong style="color:var(--text-bright)">${Number(value).toFixed(2)} %</strong>`;
       tip.style.display = "block";
       let tx = mx + 16;
       if (tx + 160 > rect.width) tx = mx - 170;
@@ -3489,11 +4010,11 @@ function drawMasterChart() {
       const sign = chartMode === "metals" && v > 0 ? "+" : "";
       return `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:3px">
         <span style="color:${s.color}">● ${s.label}</span>
-        <strong style="color:#fff">${sign}${v.toFixed(s.decimals)} ${s.unit}</strong>
+        <strong style="color:var(--text-bright)">${sign}${v.toFixed(s.decimals)} ${s.unit}</strong>
       </div>`;
     }).join("");
 
-    tip.innerHTML = `<div style="color:var(--neon-gold);border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:3px;margin-bottom:3px">${dates[idx]}</div>${rows}`;
+    tip.innerHTML = `<div style="color:var(--neon-gold);border-bottom:1px solid var(--tip-line);padding-bottom:3px;margin-bottom:3px">${dates[idx]}</div>${rows}`;
     tip.style.display = "block";
 
     let tx = mx + 16;
@@ -3580,9 +4101,15 @@ try { localStorage.removeItem("edo-macro-sakura"); } catch (e) {}
     { core: "#ffc9e3", glow: "#ff66b2" },
     { core: "#ffa6d5", glow: "#ff3d9a" }
   ];
+  const inkShades = [
+    { core: "#6e6a64", glow: "#2a2a2a", hi: "#e4dfd6", edge: "#3a3834" },
+    { core: "#7d8e8c", glow: "#0a6e6b", hi: "#e7f4f3", edge: "#0ABAB5" },
+    { core: "#5c5954", glow: "#1a1a1a", hi: "#f0ebe3", edge: "#4a4742" },
+    { core: "#8a847c", glow: "#3f3c38", hi: "#f6f3ed", edge: "#6e6a64" }
+  ];
 
   const petals = Array.from({ length: 34 }, () => {
-    const shade = pinkShades[Math.floor(Math.random() * pinkShades.length)];
+    const shadeIndex = Math.floor(Math.random() * pinkShades.length);
     return {
       x: Math.random() * W,
       y: Math.random() * H,
@@ -3598,8 +4125,7 @@ try { localStorage.removeItem("edo-macro-sakura"); } catch (e) {}
       flipSpeed: 0.012 + Math.random() * 0.014,
       breathPhase: Math.random() * Math.PI * 2,
       breathSpeed: 0.016 + Math.random() * 0.018,
-      core: shade.core,
-      glow: shade.glow
+      shadeIndex
     };
   });
 
@@ -3626,9 +4152,11 @@ try { localStorage.removeItem("edo-macro-sakura"); } catch (e) {}
         if (p.y > H + 20) { p.y = -20; p.x = Math.random() * (W + 120); }
         if (p.x < -25) { p.x = W + 20; }
 
+        const ink = document.documentElement.getAttribute("data-theme") === "sumi";
+        const shade = (ink ? inkShades : pinkShades)[p.shadeIndex];
         const breath = 0.5 + 0.5 * Math.sin(p.breathPhase);
-        const alpha = 0.18 + breath * 0.68;
-        const glowBlur = 6 + breath * 22;
+        const alpha = ink ? (0.07 + breath * 0.16) : (0.18 + breath * 0.68);
+        const glowBlur = ink ? (1 + breath * 3) : (6 + breath * 22);
         const flipScale = 0.45 + 0.55 * Math.abs(Math.cos(p.flipPhase));
 
         ctx.save();
@@ -3636,22 +4164,22 @@ try { localStorage.removeItem("edo-macro-sakura"); } catch (e) {}
         ctx.rotate(p.rot);
         ctx.scale(1, flipScale);
         ctx.globalAlpha = alpha;
-        ctx.shadowColor = p.glow;
+        ctx.shadowColor = shade.glow;
         ctx.shadowBlur = glowBlur;
 
         const grad = ctx.createRadialGradient(0, 0, 0.5, 0, 0, p.size);
-        grad.addColorStop(0, "#fff0f7");
-        grad.addColorStop(0.45, p.core);
-        grad.addColorStop(1, p.glow);
+        grad.addColorStop(0, ink ? shade.hi : "#fff0f7");
+        grad.addColorStop(0.45, shade.core);
+        grad.addColorStop(1, shade.glow);
         ctx.fillStyle = grad;
 
         drawSakuraPetal(ctx, p.size);
         ctx.fill();
 
         if (breath > 0.55) {
-          ctx.strokeStyle = "#ffd6ea";
+          ctx.strokeStyle = ink ? shade.edge : "#ffd6ea";
           ctx.lineWidth = 0.6;
-          ctx.globalAlpha = (breath - 0.55) * 0.9;
+          ctx.globalAlpha = (breath - 0.55) * (ink ? 0.35 : 0.9);
           ctx.stroke();
         }
         ctx.restore();

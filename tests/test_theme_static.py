@@ -1,0 +1,50 @@
+"""Static theme shell checks. No network."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+BUILD = (ROOT / "build_static.py").read_text(encoding="utf-8")
+
+
+class ThemeStaticTests(unittest.TestCase):
+    def test_service_worker_cache_is_v4(self):
+        self.assertIn("const CACHE_NAME = 'edo-macro-v4';", BUILD)
+        self.assertNotIn("edo-macro-v3", BUILD)
+
+    def test_theme_persists_and_paints_before_css(self):
+        head, style_tag, rest = HTML.partition("<style>")
+        self.assertEqual(style_tag, "<style>")
+        self.assertIn('localStorage.getItem("edo-macro-theme")', head)
+        self.assertIn('setAttribute("data-theme", theme)', head)
+        self.assertIn(":root", rest)
+        self.assertNotIn("<style>", head)
+
+    def test_default_palette_unchanged(self):
+        self.assertIn("--bg-obsidian: #030308;", HTML)
+        self.assertIn("--neon-pink: #ff2a85;", HTML)
+        self.assertIn("border: 1.5px solid #FF2E97;", HTML)
+        self.assertIn('content="#030308"', HTML)
+
+    def test_sumi_theme_tokens_and_copy(self):
+        self.assertIn('[data-theme="sumi"]', HTML)
+        self.assertIn("#FAFAF7", HTML)
+        self.assertIn("#0ABAB5", HTML)
+        self.assertIn("佈景：", HTML)
+        self.assertIn("織田", HTML)
+        self.assertIn("水墨", HTML)
+        self.assertIn('id="sumi-backdrop"', HTML)
+        self.assertIn('id="btn-theme"', HTML)
+        self.assertIn("function toggleTheme()", HTML)
+        self.assertIn("function chartInk(", HTML)
+
+    def test_builder_copies_extra_static_assets(self):
+        self.assertIn("def _copy_static_extras()", BUILD)
+        self.assertIn("_copy_static_extras()", BUILD)
+
+
+if __name__ == "__main__":
+    unittest.main()
