@@ -30,6 +30,7 @@ LIVE_SNAPSHOT_GAP = timedelta(minutes=25)
 LIVE_STALE_AGE = timedelta(minutes=90)
 WINDOW_RETRY_GAP = timedelta(minutes=20)
 CATCHUP_GAP = timedelta(hours=2)
+JMIC_CHECK_GAP = timedelta(hours=12)
 
 # NYSE full closures. Globex is also treated as shut on these dates for the
 # *scheduled* snapshot; the page button still requests a quote.
@@ -70,6 +71,7 @@ ORDER = [
     "gold",
     "silver",
     "copper",
+    "jmic",
     "vix",
     "vix3m",
     "aaii",
@@ -120,6 +122,7 @@ SPECS: dict[str, Spec] = {
     "aaii": Spec("weekly"),
     "naaim": Spec("weekly"),
     "bofa_bb": Spec("weekly"),
+    "jmic": Spec("weekly"),
     "margin_debt": Spec("monthly"),
     "insider_ratio": Spec("monthly"),
     # Derived on every fetch from the component series. They are due only
@@ -680,6 +683,24 @@ def _status_insider(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     return behind, in_window
 
 
+def _detail_jmic(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
+    # UKMTO JMIC Advisory Updates publish roughly twice a week plus ad-hoc notes.
+    # Mark stale if older than 10 days; is_due() also checks the page at least daily.
+    et = to_et(now)
+    as_of = str(metric.get("as_of") or "")[:10]
+    expected = (et.date() - timedelta(days=10)).isoformat()
+    try:
+        age = (et.date() - date.fromisoformat(as_of)).days
+    except ValueError:
+        age = 99
+    return age > 10, False, expected
+
+
+def _status_jmic(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_jmic(metric, now)
+    return behind, in_window
+
+
 _DETAIL = {
     "us2y": _detail_us2y,
     "fed": _detail_fed,
@@ -689,6 +710,7 @@ _DETAIL = {
     "aaii": _detail_aaii,
     "naaim": _detail_naaim,
     "bofa_bb": _detail_bofa,
+    "jmic": _detail_jmic,
     "margin_debt": _detail_margin,
     "insider_ratio": _detail_insider,
     "walcl": _detail_h41,
@@ -709,6 +731,7 @@ _STATUS = {
     "aaii": _status_aaii,
     "naaim": _status_naaim,
     "bofa_bb": _status_bofa,
+    "jmic": _status_jmic,
     "margin_debt": _status_margin,
     "insider_ratio": _status_insider,
     "walcl": _status_h41,
@@ -753,7 +776,7 @@ def lag(key: str, metric: dict[str, Any] | None, now: datetime) -> tuple[bool, s
     detail = _DETAIL.get(key)
     if detail is not None:
         behind, _in_window, expected = detail(metric or {}, now)
-        if metric is None or str(metric.get("status") or "") in {"error", "stale"}:
+        if metric is None or str(metric.get("status") or "") in {"error", "stale"} or metric.get("fetch_error"):
             return True, expected
         return behind, expected
 
@@ -804,6 +827,15 @@ def is_due(key: str, metric: dict[str, Any] | None, now: datetime, state: dict[s
         return False
     behind, in_window = status(metric, now)
     if not behind and not in_window:
+        if key == "jmic":
+            # Check UKMTO at least daily (every 12h) so ad-hoc notes and new
+            # Advisory Updates are caught promptly without marking it stale.
+            fetched = parse_ts(metric.get("fetched_at"))
+            stamped = parse_ts((state or {}).get(key))
+            latest = max([t for t in (fetched, stamped) if t is not None], default=None)
+            if latest is None:
+                return True
+            return now - latest >= JMIC_CHECK_GAP
         return False
     gap = WINDOW_RETRY_GAP if in_window else CATCHUP_GAP
     return not _recent(state, key, now, gap)
@@ -867,6 +899,10 @@ def materially_changed(old: dict[str, Any] | None, new: dict[str, Any] | None) -
     if bool(old.get("stale")) != bool(new.get("stale")):
         return True
     if bool(old.get("fetch_error")) != bool(new.get("fetch_error")):
+        return True
+    if old.get("update_number") != new.get("update_number"):
+        return True
+    if (old.get("latest_ad_hoc") or {}).get("pdf_url") != (new.get("latest_ad_hoc") or {}).get("pdf_url"):
         return True
     old_v, new_v = old.get("value"), new.get("value")
     if old_v is None or new_v is None:
