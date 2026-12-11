@@ -11,9 +11,16 @@ BUILD = (ROOT / "build_static.py").read_text(encoding="utf-8")
 
 
 class ThemeStaticTests(unittest.TestCase):
-    def test_service_worker_cache_is_v5(self):
-        self.assertIn("const CACHE_NAME = 'edo-macro-v5';", BUILD)
-        self.assertNotIn("edo-macro-v4", BUILD)
+    def test_service_worker_cache_is_v6(self):
+        self.assertIn("const CACHE_NAME = 'edo-macro-v6';", BUILD)
+        self.assertNotIn("edo-macro-v5", BUILD)
+
+    def test_jmic_card_and_step_chart_present(self):
+        self.assertIn("function buildJmicCard(", HTML)
+        self.assertIn("function drawJmicStepChart(", HTML)
+        self.assertIn("轉折訊號：降至 Substantial", HTML)
+        self.assertIn("UKMTO/JMIC", HTML)
+        self.assertIn('[data-theme="sumi"] .jmic-pinned-box', HTML)
 
     def test_uso_removed_and_refresh_resilience_present(self):
         self.assertNotIn("United States Oil Fund", HTML)
