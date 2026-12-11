@@ -737,6 +737,60 @@ try {
     border-radius: 4px;
     padding: 0 5px;
   }
+  .card-stale-meta {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--neon-gold);
+    opacity: 0.92;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: -2px;
+  }
+  .liq-mini.is-stale {
+    border-color: rgba(255, 184, 0, 0.6);
+  }
+  .stale-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin: 2px 0 10px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: rgba(255, 184, 0, 0.08);
+    border: 1px solid rgba(255, 184, 0, 0.45);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #ffd97a;
+  }
+  .stale-banner[hidden] { display: none; }
+  .stale-banner-label {
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    color: var(--neon-gold);
+    flex-shrink: 0;
+  }
+  .stale-banner-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .stale-banner-chip {
+    background: rgba(255, 184, 0, 0.12);
+    border: 1px solid rgba(255, 184, 0, 0.55);
+    color: var(--neon-gold);
+    border-radius: 4px;
+    padding: 1px 7px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .stale-banner-chip:hover {
+    background: rgba(255, 184, 0, 0.24);
+  }
   .card-foot {
     display: flex;
     justify-content: space-between;
@@ -1253,8 +1307,24 @@ try {
     background: #fffdf8;
     box-shadow: 0 10px 24px rgba(40, 36, 28, 0.08);
   }
-  [data-theme="sumi"] .metric-card.is-stale { border-color: #8a6230; }
-  [data-theme="sumi"] .stale-asof { border-color: #8a6230; }
+  [data-theme="sumi"] .metric-card.is-stale,
+  [data-theme="sumi"] .liq-mini.is-stale { border-color: #8a6230; }
+  [data-theme="sumi"] .stale-asof { border-color: #8a6230; color: #7a5422; }
+  [data-theme="sumi"] .card-stale-meta { color: #7a5422; }
+  [data-theme="sumi"] .stale-banner {
+    background: rgba(138, 98, 48, 0.08);
+    border-color: #8a6230;
+    color: #5e421d;
+  }
+  [data-theme="sumi"] .stale-banner-label { color: #6e4a1c; }
+  [data-theme="sumi"] .stale-banner-chip {
+    background: rgba(250, 250, 247, 0.92);
+    border-color: #8a6230;
+    color: #6e4a1c;
+  }
+  [data-theme="sumi"] .stale-banner-chip:hover {
+    background: rgba(138, 98, 48, 0.16);
+  }
   [data-theme="sumi"] .card-title-zh,
   [data-theme="sumi"] .card-val,
   [data-theme="sumi"] .chart-name { color: #141414; }
@@ -1683,6 +1753,8 @@ try {
     </svg>
   </div>
 
+  <div id="stale-banner" class="stale-banner" hidden role="status" aria-live="polite"></div>
+
   <!-- Macro Derived Risk & Spread Bar (5 KPIs) -->
   <section class="spread-strip" id="spread-strip">
     <div class="spread-box pink">
@@ -1855,6 +1927,7 @@ const UI = {
     refreshOk: "即時報價已更新",
     refreshPartial: "部分即時報價失敗",
     refreshFail: "即時報價失敗",
+    refreshRetrying: "3秒後重試失敗項目",
     spreadVix: "VIX / VIX3M 波動率結構",
     spreadOil: "BRENT − WTI 原油價差",
     spreadOilSub: "跨區油價溢價 (USD/bbl)",
@@ -1895,7 +1968,14 @@ const UI = {
     rangePos: "區間位置",
     vsPrior: "較前值變動",
     stale: "停更",
-    staleNote: "此序列已停更，卡片仍顯示最後一筆免費讀數。",
+    lagging: "滯後",
+    fetchErrShort: "異常",
+    lastOk: "上次成功",
+    expectedAsOf: "預期",
+    staleBannerTitle: "⚠ 資料滯後／異常",
+    staleNote: "此序列已停更或滯後，卡片仍顯示最後一次成功讀數。",
+    fetchErrNote: "上次抓取失敗，仍顯示最後一次成功讀數。",
+    fallbackLabel: "備援來源",
     fetchError: "抓取失敗",
     unreachable: "無法連線",
     contracts: "合約",
@@ -1908,6 +1988,7 @@ const UI = {
     vixDanger: "倒掛警戒 (Backwardation)",
     vixWarn: "緊繃觀察 (Elevated)",
     vixOk: "正價差常態 (Contango)",
+    vixMixedDate: "日期不同步",
     chartOil: "WTI vs 布蘭特原油對比",
     chartVix: "VIX vs VIX3M 期限結構",
     chartRates: "美國 10Y 國債 vs FED EFFR",
@@ -1939,6 +2020,7 @@ const UI = {
     refreshOk: "Live quotes updated",
     refreshPartial: "Some live quotes failed",
     refreshFail: "Live quotes failed",
+    refreshRetrying: "Retrying failed in 3s",
     spreadVix: "VIX / VIX3M term structure",
     spreadOil: "Brent − WTI spread",
     spreadOilSub: "Regional oil premium (USD/bbl)",
@@ -1979,7 +2061,14 @@ const UI = {
     rangePos: "Range position",
     vsPrior: "vs prior",
     stale: "STALE",
-    staleNote: "This series is stale. The card still shows the last free reading.",
+    lagging: "STALE",
+    fetchErrShort: "ERR",
+    lastOk: "Last OK",
+    expectedAsOf: "expected",
+    staleBannerTitle: "⚠ Stale / Fetch Warnings",
+    staleNote: "This series is stale or lagging. The card still shows the last good reading.",
+    fetchErrNote: "Last fetch failed; showing the last successful reading.",
+    fallbackLabel: "Fallback",
     fetchError: "FETCH ERROR",
     unreachable: "Unreachable",
     contracts: "Contracts",
@@ -1992,6 +2081,7 @@ const UI = {
     vixDanger: "Backwardation",
     vixWarn: "Elevated",
     vixOk: "Contango",
+    vixMixedDate: "Mixed dates",
     chartOil: "WTI vs Brent",
     chartVix: "VIX vs VIX3M term structure",
     chartRates: "US 10Y vs EFFR",
@@ -2040,10 +2130,6 @@ const METRIC_NOTES = {
   brent: {
     zh: "布蘭特原油 (Brent) 是全球海運與地緣政治定價基準，中東戰事或航運風險通常優先反映在 Brent 溢價上。",
     en: "Brent is the seaborne and geopolitical crude benchmark. Middle East or shipping risk usually shows up first in the Brent premium."
-  },
-  uso: {
-    zh: "United States Oil Fund (USO) 是美股最具代表性的原油期貨 ETF，方便觀察資金流向與期貨轉倉後的實際投資報酬表現。",
-    en: "The United States Oil Fund (USO) is the main US-listed crude futures ETF, useful for flows and for the return after futures rolls."
   },
   vix: {
     zh: "CBOE VIX 衡量標普 500 未來 30 天隱含波動率。一般 <15 偏平靜、20 以上轉警戒、30 以上代表恐慌情緒明顯升溫。",
@@ -2288,13 +2374,13 @@ function deltaArrow(val) {
 
 let isStaticMode = false;
 let refreshBusy = false;
+const LIVE_OVERLAY_KEY = "edo-macro-live-overlay";
 const liveOverlay = {};
 
 // Mirrors refresh_plan.SPECS. Old data.json files do not carry these fields yet.
 const LIVE_FALLBACK = {
   wti: { cadence: "live", session: "globex", yahoo: "CL=F" },
   brent: { cadence: "live", session: "globex", yahoo: "BZ=F" },
-  uso: { cadence: "live", session: "uso", yahoo: "USO" },
   gold: { cadence: "live", session: "globex", yahoo: "GC=F", spot: "XAU" },
   silver: { cadence: "live", session: "globex", yahoo: "SI=F", spot: "XAG" },
   copper: { cadence: "live", session: "globex", yahoo: "HG=F", spot: "HG" },
@@ -2313,6 +2399,29 @@ const LIVE_FALLBACK = {
   margin_debt: { cadence: "monthly" },
   insider_ratio: { cadence: "monthly" }
 };
+
+function loadLiveOverlay() {
+  try {
+    const raw = sessionStorage.getItem(LIVE_OVERLAY_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return;
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (!v || typeof v !== "object" || !LIVE_FALLBACK[k]) continue;
+      const ts = Date.parse(v.fetched_at || v.quote_ts || "");
+      if (Number.isFinite(ts) && ts >= cutoff) liveOverlay[k] = v;
+    }
+  } catch (e) {}
+}
+
+function saveLiveOverlay() {
+  try {
+    sessionStorage.setItem(LIVE_OVERLAY_KEY, JSON.stringify(liveOverlay));
+  } catch (e) {}
+}
+
+loadLiveOverlay();
 
 const FOMC_DECISION_DATES = [
   "2024-12-18",
@@ -2367,7 +2476,6 @@ function sessionOpen(session, date) {
     return true;
   }
   if (et.weekday === 0 || et.weekday === 6) return false;
-  if (session === "uso") return et.minutes >= 4 * 60 && et.minutes < 20 * 60;
   if (session === "vix") {
     if (et.minutes >= 3 * 60 + 15 && et.minutes < 9 * 60 + 15) return true;
     return et.minutes >= 9 * 60 + 30 && et.minutes < 16 * 60 + 15;
@@ -2414,6 +2522,55 @@ function fmtDual(iso) {
   return `${tp} Taipei · ${et} ET`;
 }
 
+function fmtDualDateTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const fmt = (tz) => {
+    const parts = {};
+    for (const p of new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(d)) parts[p.type] = p.value;
+    return `${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+  };
+  const tp = fmt("Asia/Taipei");
+  const et = fmt("America/New_York");
+  return lang === "en" ? `${tp} UTC+8 · ${et} ET` : `${tp} 台北(UTC+8) · ${et} ET`;
+}
+
+function metricLastOkIso(m) {
+  if (!m) return "";
+  return m.last_ok_at || m.fetched_at || m.quote_ts || "";
+}
+
+function metricIsStale(m) {
+  return Boolean(m && (m.stale || m.status === "stale"));
+}
+
+function metricHasFetchError(m) {
+  return Boolean(m && (m.fetch_error || m.status === "error"));
+}
+
+function metricIsWarn(m) {
+  return metricIsStale(m) || metricHasFetchError(m);
+}
+
+function metricWarnLabel(m) {
+  if (m && m.status === "stale") return t("stale");
+  if (m && m.stale) return t("lagging");
+  return t("fetchErrShort");
+}
+
+function metricWarnTooltip(m) {
+  if (!m) return "";
+  const bits = [];
+  if (m.expected_as_of) bits.push(`${t("expectedAsOf")}: ${m.expected_as_of}`);
+  const okIso = metricLastOkIso(m);
+  if (okIso) bits.push(`${t("lastOk")}: ${fmtDualDateTime(okIso)}`);
+  if (m.fetch_error && m.fetch_error.msg) bits.push(`${t("fetchError")}: ${m.fetch_error.msg}`);
+  return bits.join(" | ");
+}
+
 function etYmd(isoOrSec) {
   const d = typeof isoOrSec === "number" ? new Date(isoOrSec * 1000) : new Date(isoOrSec);
   return etParts(d).ymd;
@@ -2437,49 +2594,80 @@ function showRefreshNote(kind, text) {
   el.textContent = text;
 }
 
-async function fetchText(url, timeoutMs) {
-  const resp = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
-  if (!resp.ok) throw new Error("HTTP " + resp.status);
-  return resp.text();
+async function fetchText(url, timeoutMs, externalSignal) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
+  const onAbort = () => ctrl.abort(externalSignal.reason);
+  if (externalSignal) {
+    if (externalSignal.aborted) ctrl.abort(externalSignal.reason);
+    else externalSignal.addEventListener("abort", onAbort, { once: true });
+  }
+  try {
+    const resp = await fetch(url, { cache: "no-store", signal: ctrl.signal });
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    return await resp.text();
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener("abort", onAbort);
+  }
 }
 
 async function fetchYahooSpark(symbols) {
   const q = symbols.map(s => encodeURIComponent(s)).join(",");
-  const target = `https://query1.finance.yahoo.com/v7/finance/spark?symbols=${q}&range=1d&interval=1d`;
-  const urls = [
-    "https://proxy.cors.dev/" + target,
-    "https://api.allorigins.win/raw?url=" + encodeURIComponent(target)
+  const target1 = `https://query1.finance.yahoo.com/v7/finance/spark?symbols=${q}&range=1d&interval=1d`;
+  const target2 = `https://query2.finance.yahoo.com/v7/finance/spark?symbols=${q}&range=1d&interval=1d`;
+  const candidates = [
+    { name: "proxy.cors.dev", url: "https://proxy.cors.dev/" + target1 },
+    { name: "corsproxy.net", url: "https://corsproxy.net/?u=" + encodeURIComponent(target2) },
+    { name: "cors.tools", url: "https://cors.tools/proxy?url=" + encodeURIComponent(target1) }
   ];
-  let lastErr = null;
-  for (const url of urls) {
-    try {
-      const data = JSON.parse(await fetchText(url, 6000));
-      const rows = data && data.spark && data.spark.result;
-      if (!rows || !rows.length) throw new Error("empty spark");
-      const out = {};
-      for (const row of rows) {
-        const meta = row.response && row.response[0] && row.response[0].meta;
-        if (meta && meta.regularMarketPrice != null && meta.symbol) out[meta.symbol] = meta;
-        else if (meta && meta.regularMarketPrice != null && row.symbol) out[row.symbol] = meta;
-      }
-      if (!Object.keys(out).length) throw new Error("no prices");
-      return out;
-    } catch (err) {
-      lastErr = err;
+  const controllers = candidates.map(() => new AbortController());
+  const race = candidates.map(async (entry, idx) => {
+    const text = await fetchText(entry.url, 4000, controllers[idx].signal);
+    const data = JSON.parse(text);
+    const rows = data && data.spark && data.spark.result;
+    if (!rows || !rows.length) throw new Error(`${entry.name}: empty spark`);
+    const out = {};
+    for (const row of rows) {
+      const meta = row.response && row.response[0] && row.response[0].meta;
+      if (meta && meta.regularMarketPrice != null && meta.symbol) out[meta.symbol] = meta;
+      else if (meta && meta.regularMarketPrice != null && row.symbol) out[row.symbol] = meta;
     }
+    if (!Object.keys(out).length) throw new Error(`${entry.name}: no prices`);
+    controllers.forEach((c, i) => { if (i !== idx) c.abort(); });
+    return out;
+  });
+  try {
+    return await Promise.any(race);
+  } catch (agg) {
+    const err = new Error("Yahoo spark proxies failed");
+    err.transport = "Yahoo proxy (" + candidates.map(c => c.name).join("/") + ")";
+    err.cause = agg;
+    throw err;
   }
-  throw lastErr || new Error("yahoo");
 }
 
 async function fetchSpot(code) {
-  const resp = await fetch(`https://api.gold-api.com/price/${encodeURIComponent(code)}`, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000)
-  });
-  if (!resp.ok) throw new Error("HTTP " + resp.status);
-  const body = await resp.json();
-  if (body.price == null) throw new Error("no spot");
-  return body;
+  const url = `https://api.gold-api.com/price/${encodeURIComponent(code)}`;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const resp = await fetch(url, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const body = await resp.json();
+      if (body.price == null) throw new Error("no spot");
+      return body;
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) await new Promise(r => setTimeout(r, 400));
+    }
+  }
+  const out = lastErr instanceof Error ? lastErr : new Error("gold-api failed");
+  out.transport = "gold-api.com";
+  throw out;
 }
 
 function applyQuote(m, price, quoteIso, asOf) {
@@ -2559,17 +2747,29 @@ function recomputeDerived() {
   const vix = metrics.vix && Number(metrics.vix.value);
   const vix3 = metrics.vix3m && Number(metrics.vix3m.value);
   if (vix && vix3) {
-    const ratio = vix / vix3;
-    d.vix_ratio = roundTo(ratio, 3);
-    if (ratio >= 1) {
-      d.vix_regime = "倒掛警戒 (Backwardation)";
-      d.vix_alert = "danger";
-    } else if (ratio >= 0.9) {
-      d.vix_regime = "緊繃觀察 (Elevated)";
-      d.vix_alert = "warn";
+    const vixDay = String(metrics.vix.as_of || "").slice(0, 10);
+    const vix3Day = String(metrics.vix3m.as_of || "").slice(0, 10);
+    if (vixDay && vix3Day && vixDay === vix3Day) {
+      const ratio = vix / vix3;
+      d.vix_ratio = roundTo(ratio, 3);
+      d.vix_ratio_mixed_date = false;
+      delete d.vix_ratio_dates;
+      if (ratio >= 1) {
+        d.vix_regime = "倒掛警戒 (Backwardation)";
+        d.vix_alert = "danger";
+      } else if (ratio >= 0.9) {
+        d.vix_regime = "緊繃觀察 (Elevated)";
+        d.vix_alert = "warn";
+      } else {
+        d.vix_regime = "正價差常態 (Contango)";
+        d.vix_alert = "ok";
+      }
     } else {
-      d.vix_regime = "正價差常態 (Contango)";
-      d.vix_alert = "ok";
+      d.vix_ratio = null;
+      d.vix_ratio_mixed_date = true;
+      d.vix_ratio_dates = { vix: vixDay, vix3m: vix3Day };
+      d.vix_regime = `${t("vixMixedDate")} (${vixDay || "?"} vs ${vix3Day || "?"})`;
+      d.vix_alert = "mixed";
     }
   }
   if (metrics.brent && metrics.wti && metrics.brent.value != null && metrics.wti.value != null) {
@@ -2600,14 +2800,17 @@ function metaQuote(meta) {
   return { price: Number(meta.regularMarketPrice), iso, day };
 }
 
-async function refreshLiveQuotes() {
+async function refreshLiveQuotes(onlyKeys) {
   const metrics = appData.metrics || {};
   const order = appData.order || Object.keys(LIVE_FALLBACK);
+  const filter = onlyKeys ? new Set(onlyKeys) : null;
   const yahooSymbols = [];
   const yahooKeys = [];
   const spotJobs = [];
   const failures = [];
+  const transports = new Set();
   for (const key of order) {
+    if (filter && !filter.has(key)) continue;
     const m = metrics[key];
     if (!m) continue;
     const spec = liveSpec(key, m);
@@ -2638,25 +2841,35 @@ async function refreshLiveQuotes() {
       : Promise.resolve({ metas: {}, error: null })
   ]);
 
+  let overlayDirty = false;
   for (const row of spotResults) {
     const m = metrics[row.job.key];
     if (row.body) {
       const iso = row.body.updatedAt || null;
       applyQuote(m, Number(row.body.price), iso, iso ? etYmd(iso) : m.as_of);
       m.freshness = quoteFreshness(row.job.key, m);
+      m.last_ok_at = m.fetched_at;
+      delete m.fetch_error;
+      if (m.freshness === "live") m.stale = false;
       liveOverlay[row.job.key] = {
         value: m.value, prev_value: m.prev_value, change: m.change, change_pct: m.change_pct,
-        as_of: m.as_of, quote_ts: m.quote_ts, fetched_at: m.fetched_at, freshness: m.freshness,
+        as_of: m.as_of, quote_ts: m.quote_ts, fetched_at: m.fetched_at, last_ok_at: m.last_ok_at,
+        freshness: m.freshness, stale: m.stale,
         high_period: m.high_period, low_period: m.low_period
       };
+      overlayDirty = true;
     } else {
       failures.push(row.job.key);
+      transports.add((row.error && row.error.transport) || "gold-api.com");
     }
   }
 
   const metas = yahooResult.metas;
   if (yahooResult.error || !metas) {
     failures.push(...yahooKeys);
+    if (yahooKeys.length) {
+      transports.add((yahooResult.error && yahooResult.error.transport) || "Yahoo proxy");
+    }
   } else {
     for (const key of yahooKeys) {
       const m = metrics[key];
@@ -2687,21 +2900,32 @@ async function refreshLiveQuotes() {
           applyQuote(m, q.price, q.iso, q.day || m.as_of);
         }
         m.freshness = quoteFreshness(key, m);
+        m.last_ok_at = m.fetched_at;
+        delete m.fetch_error;
+        if (m.freshness === "live") m.stale = false;
         liveOverlay[key] = {
           value: m.value, prev_value: m.prev_value, change: m.change, change_pct: m.change_pct,
-          as_of: m.as_of, quote_ts: m.quote_ts, fetched_at: m.fetched_at, freshness: m.freshness,
+          as_of: m.as_of, quote_ts: m.quote_ts, fetched_at: m.fetched_at, last_ok_at: m.last_ok_at,
+          freshness: m.freshness, stale: m.stale,
           price: m.price, implied_rate: m.implied_rate, symbol: m.symbol,
           sub_label: m.sub_label, sub_label_en: m.sub_label_en,
           contracts: m.contracts, fomc_implied: m.fomc_implied,
           high_period: m.high_period, low_period: m.low_period
         };
+        overlayDirty = true;
       } catch (err) {
         failures.push(key);
+        transports.add("Yahoo spark");
       }
     }
   }
+  if (overlayDirty) saveLiveOverlay();
   recomputeDerived();
-  return { failures: [...new Set(failures)], attempted: spotJobs.length + yahooKeys.length };
+  return {
+    failures: [...new Set(failures)],
+    transports: [...transports],
+    attempted: spotJobs.length + yahooKeys.length
+  };
 }
 
 function applySnapshot(payload, nextTs) {
@@ -2713,7 +2937,10 @@ function applySnapshot(payload, nextTs) {
       if (!base || !patch) continue;
       const patchTs = Date.parse(patch.quote_ts || "") || 0;
       const baseTs = Date.parse(base.quote_ts || "") || 0;
-      if (patchTs >= baseTs) Object.assign(base, patch);
+      if (patchTs >= baseTs) {
+        Object.assign(base, patch);
+        delete base.fetch_error;
+      }
     }
   }
   if (nextTs) nextRefreshTs = nextTs;
@@ -2736,7 +2963,7 @@ async function reloadSnapshot() {
   }
 }
 
-function triggerRefresh() {
+async function triggerRefresh() {
   if (refreshBusy) return;
   if (!appData || !appData.metrics) {
     showRefreshNote("error", t("refreshFail"));
@@ -2746,23 +2973,38 @@ function triggerRefresh() {
   setRefreshBusy(true);
   showRefreshNote("", "");
   const started = performance.now();
-  refreshLiveQuotes().then(result => {
-    const secs = ((performance.now() - started) / 1000).toFixed(1);
+  try {
+    let result = await refreshLiveQuotes();
     renderAll();
+    if (result.failures.length) {
+      const transportHint = result.transports.length ? ` [${result.transports.join(", ")}]` : "";
+      showRefreshNote("partial", `${t("refreshRetrying")}: ${result.failures.join(", ")}${transportHint}`);
+      await new Promise(r => setTimeout(r, 3000));
+      const retry = await refreshLiveQuotes(result.failures);
+      result = {
+        failures: retry.failures,
+        transports: retry.transports,
+        attempted: result.attempted
+      };
+      renderAll();
+    }
+    const secs = ((performance.now() - started) / 1000).toFixed(1);
+    const via = result.transports.length ? ` [${result.transports.join(", ")}]` : "";
     if (!result.attempted || result.failures.length === result.attempted) {
-      showRefreshNote("error", `${t("refreshFail")} · ${secs}s`);
+      showRefreshNote("error", `${t("refreshFail")}${via} · ${secs}s`);
     } else if (result.failures.length) {
-      showRefreshNote("partial", `${t("refreshPartial")}: ${result.failures.join(", ")} · ${secs}s`);
+      showRefreshNote("partial", `${t("refreshPartial")}: ${result.failures.join(", ")}${via} · ${secs}s`);
     } else {
       showRefreshNote("ok", `${t("refreshOk")} · ${secs}s`);
     }
-  }).catch(err => {
+  } catch (err) {
     console.error(err);
-    showRefreshNote("error", t("refreshFail"));
-  }).finally(() => {
+    const via = err && err.transport ? ` [${err.transport}]` : "";
+    showRefreshNote("error", `${t("refreshFail")}${via}`);
+  } finally {
     refreshBusy = false;
     setRefreshBusy(false);
-  });
+  }
 }
 
 function setCategory(cat) {
@@ -2877,12 +3119,19 @@ function buildLiqSummaryCard() {
   if (!m || m.status === "error" || m.value == null) return null;
   const net = (appData.metrics || {}).net_liq;
   const band = liqBandOf(m);
+  const liqKeys = ["liq_score", "net_liq", "walcl", "tga", "rrp", "reserves", "srf", "hy_oas", "nfci"];
+  const staleSubs = liqKeys.filter(k => k !== "liq_score" && k !== "net_liq" && metricIsWarn((appData.metrics || {})[k]));
+  const summaryWarn = metricIsWarn(m) || metricIsWarn(net) || staleSubs.length > 0;
   const card = document.createElement("div");
-  card.className = "metric-card liq-summary is-liq-" + band;
+  card.className = "metric-card liq-summary is-liq-" + band + (summaryWarn ? " is-stale" : "");
   card.style.setProperty("--card-color", m.color || "#ffb800");
   card.onclick = () => openLiqPanel();
   const netHtml = net && net.value != null
     ? `<div class="liq-net-val">${esc(liqReading(net))}</div><div style="font-size:10.5px;opacity:0.85">${esc(t("liqNet"))}</div>`
+    : "";
+  const okIso = metricLastOkIso(staleSubs.length ? (appData.metrics || {})[staleSubs[0]] : m);
+  const staleMetaLine = summaryWarn
+    ? `<div class="card-stale-meta" title="${esc(metricWarnTooltip(m))}">${esc(staleSubs.length ? `${t("lagging")}: ${staleSubs.map(k => k.toUpperCase()).join(", ")}` : t("lastOk"))}${okIso ? ` · ${esc(fmtDualDateTime(okIso))}` : ""}</div>`
     : "";
   card.innerHTML = `
     <div class="top-glow-line"></div>
@@ -2897,9 +3146,12 @@ function buildLiqSummaryCard() {
       <div class="card-val-wrap"><span class="card-val">${Number(m.value).toFixed(1)}</span></div>
       <div class="card-delta">${netHtml}</div>
     </div>
+    ${staleMetaLine}
     <div class="card-foot">
       <span>${esc(t("liqExpand"))}</span>
-      <span>${esc(m.as_of || "")}</span>
+      <span>${summaryWarn
+        ? `<span class="stale-asof" title="${esc(metricWarnTooltip(m))}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>`
+        : esc(m.as_of || "")}</span>
     </div>
   `;
   return card;
@@ -2976,15 +3228,18 @@ function renderLiquidityPanel() {
   for (const key of miniKeys) {
     const src = (appData.metrics || {})[key];
     if (!src || src.status === "error") continue;
+    const miniWarn = metricIsWarn(src);
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "liq-mini";
+    btn.className = "liq-mini" + (miniWarn ? " is-stale" : "");
     btn.onclick = () => openMetricModal(key);
     btn.innerHTML = `
       <div class="liq-mini-name">${esc(metricName(src))}</div>
       <div class="liq-mini-val">${esc(liqReading(src))}</div>
       <canvas class="sparkline-canvas" id="spark-panel-${key}"></canvas>
-      <div class="liq-mini-asof">${esc(src.as_of || "")}</div>
+      <div class="liq-mini-asof">${miniWarn
+        ? `<span class="stale-asof" title="${esc(metricWarnTooltip(src))}">${esc(metricWarnLabel(src))} ${esc(src.as_of || "")}</span>`
+        : esc(src.as_of || "")}</div>
     `;
     minis.appendChild(btn);
   }
@@ -3011,11 +3266,63 @@ function drawLiqCharts() {
   }
 }
 
+function renderStaleBanner() {
+  const banner = document.getElementById("stale-banner");
+  if (!banner || !appData) return;
+  const metrics = appData.metrics || {};
+  const order = appData.order || Object.keys(metrics);
+  const items = [];
+  for (const key of order) {
+    if (key === "liq_score") continue;
+    const m = metrics[key];
+    if (!m || !metricIsWarn(m)) continue;
+    if (key === "net_liq" && Array.isArray(m.stale_components) && m.stale_components.length) {
+      continue;
+    }
+    const label = metricName(m) || key.toUpperCase();
+    const tag = m.as_of ? `${label} (${m.as_of})` : label;
+    items.push({ key, tag, tip: metricWarnTooltip(m) });
+  }
+  const d = appData.derived || {};
+  if (d.vix_ratio_mixed_date) {
+    const dates = d.vix_ratio_dates || {};
+    items.push({
+      key: "vix3m",
+      tag: `VIX/VIX3M (${dates.vix || "?"} vs ${dates.vix3m || "?"})`,
+      tip: t("vixMixedDate")
+    });
+  }
+  if (!items.length) {
+    banner.hidden = true;
+    banner.innerHTML = "";
+    return;
+  }
+  banner.hidden = false;
+  banner.innerHTML = "";
+  const heading = document.createElement("span");
+  heading.className = "stale-banner-label";
+  heading.textContent = `${t("staleBannerTitle")} (${items.length}):`;
+  banner.appendChild(heading);
+  const list = document.createElement("div");
+  list.className = "stale-banner-list";
+  for (const item of items) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "stale-banner-chip";
+    chip.textContent = item.tag;
+    if (item.tip) chip.title = item.tip;
+    chip.onclick = () => openMetricModal(item.key);
+    list.appendChild(chip);
+  }
+  banner.appendChild(list);
+}
+
 function renderAll() {
   if (!appData) return;
   document.getElementById("last-updated").textContent = appData.updated_at || "--";
   const allBtn = document.querySelector(".tab-btn[data-cat='all']");
   if (allBtn && appData.order) allBtn.textContent = `${t("all")} (${appData.order.length})`;
+  renderStaleBanner();
   renderSpreads();
   renderCards();
   if (liqPanelOpen) {
@@ -3032,11 +3339,19 @@ function renderSpreads() {
   const d = appData.derived || {};
   const vr = document.getElementById("spread-vix-ratio");
   const vreg = document.getElementById("spread-vix-regime");
-  if (d.vix_ratio !== undefined) {
-    vr.textContent = d.vix_ratio.toFixed(3);
+  if (d.vix_ratio_mixed_date) {
+    vr.textContent = "--";
+    const dates = d.vix_ratio_dates || {};
+    vreg.textContent = `${t("vixMixedDate")} (${dates.vix || "?"} vs ${dates.vix3m || "?"})`;
+    vreg.style.color = "var(--neon-gold)";
+  } else if (d.vix_ratio !== undefined && d.vix_ratio !== null) {
+    vr.textContent = Number(d.vix_ratio).toFixed(3);
     const regimeKey = d.vix_alert === "danger" ? "vixDanger" : (d.vix_alert === "warn" ? "vixWarn" : "vixOk");
     vreg.textContent = t(regimeKey);
     vreg.style.color = d.vix_alert === "danger" ? "var(--neon-crimson)" : (d.vix_alert === "warn" ? "var(--neon-gold)" : "var(--neon-jade)");
+  } else {
+    vr.textContent = "--";
+    vreg.textContent = "--";
   }
   if (d.brent_wti_spread !== undefined) {
     const sign = d.brent_wti_spread >= 0 ? "+" : "";
@@ -3108,7 +3423,23 @@ function renderInspector() {
   document.getElementById("insp-rfill").style.width = `${pct.toFixed(1)}%`;
 
   let note = metricNote(selectedKey);
-  if (m.status === "stale") note = `${t("staleNote")} ${note}`;
+  const warnBits = [];
+  if (metricIsStale(m)) {
+    const exp = m.expected_as_of ? ` (${t("expectedAsOf")} ${m.expected_as_of})` : "";
+    warnBits.push(`${t("staleNote")}${exp}`);
+  }
+  if (m.fetch_error) {
+    const errMsg = m.fetch_error.msg ? ` (${m.fetch_error.msg})` : "";
+    warnBits.push(`${t("fetchErrNote")}${errMsg}`);
+  }
+  if (metricIsWarn(m)) {
+    const okIso = metricLastOkIso(m);
+    if (okIso) warnBits.push(`${t("lastOk")}: ${fmtDualDateTime(okIso)}.`);
+  }
+  if (m.fallback) {
+    warnBits.push(`${t("fallbackLabel")}: ${m.fallback}.`);
+  }
+  if (warnBits.length) note = `${warnBits.join(" ")} ${note}`;
   if (Array.isArray(m.contracts) && m.contracts.length) {
     const curve = m.contracts.map(c => (
       lang === "en"
@@ -3149,8 +3480,9 @@ function renderCards() {
     if (!showsInCategory(key, m)) continue;
     const card = document.createElement("div");
     const dir = deltaClass(m.change, m.liquidity_sign);
+    const isWarn = metricIsWarn(m);
     card.className = "metric-card"
-      + (m.status === "stale" ? " is-stale" : "")
+      + (isWarn ? " is-stale" : "")
       + (m.chart_style === "spread" ? " is-spread" : "")
       + (m.chart_style === "spread" && Number(m.value) > 0 ? " is-stress" : "")
       + (m.score_band ? " is-liq-" + m.score_band : "")
@@ -3159,12 +3491,13 @@ function renderCards() {
     card.onclick = () => openMetricModal(key);
 
     if (m.status === "error") {
+      const errMsg = (m.fetch_error && m.fetch_error.msg) || m.error || t("unreachable");
       card.innerHTML = `
         <div class="top-glow-line"></div>
         <div class="card-head">
           <div><div class="card-title-zh">${esc(key.toUpperCase())}</div><div class="card-title-en">${esc(t("fetchError"))}</div></div>
         </div>
-        <div style="color:var(--neon-crimson);font-size:12px;">${esc(m.error || t("unreachable"))}</div>
+        <div style="color:var(--neon-crimson);font-size:12px;">${esc(errMsg)}</div>
       `;
       grid.appendChild(card);
       continue;
@@ -3183,6 +3516,13 @@ function renderCards() {
     const curveLine = (m.chart_style === "spread" && Array.isArray(m.contracts) && m.contracts.length)
       ? (lang === "en" ? (m.futures_label_en || "") : (m.futures_label || ""))
       : "";
+    const okIso = metricLastOkIso(m);
+    const warnTip = isWarn ? metricWarnTooltip(m) : "";
+    const staleMetaHtml = isWarn && okIso
+      ? `<div class="card-stale-meta" title="${esc(warnTip)}">${esc(t("lastOk"))}: ${esc(fmtDualDateTime(okIso))}</div>`
+      : (isWarn && m.fetch_error && m.fetch_error.msg
+        ? `<div class="card-stale-meta" title="${esc(warnTip)}">${esc(t("fetchError"))}: ${esc(m.fetch_error.msg)}</div>`
+        : "");
 
     card.innerHTML = `
       <div class="top-glow-line"></div>
@@ -3202,10 +3542,11 @@ function renderCards() {
       </div>
       <canvas class="sparkline-canvas" id="spark-${key}"></canvas>
       ${curveLine ? `<div class="card-curve" title="${esc(curveLine)}">SR3 ${esc(curveLine)}</div>` : ""}
+      ${staleMetaHtml}
       <div class="card-foot">
         <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74%" title="${esc(subText)}">${esc(subText)}</span>
-        <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge(key, m)}${m.status === "stale"
-          ? `<span class="stale-asof">${esc(t("stale"))} ${esc(m.as_of || "")}</span>`
+        <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge(key, m)}${isWarn
+          ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>`
           : `<span>${esc(m.as_of || "")}</span>`}</span>
       </div>
     `;
@@ -4193,8 +4534,7 @@ try { localStorage.removeItem("edo-macro-sakura"); } catch (e) {}
 const __INIT__ = /*__INITIAL_DATA__*/null;
 if (__INIT__ && __INIT__.payload) {
   if (__INIT__.static_mode) isStaticMode = true;
-  appData = __INIT__.payload;
-  nextRefreshTs = __INIT__.next_refresh_ts || nextGridSec(Date.now() / 1000);
+  applySnapshot(__INIT__.payload, __INIT__.next_refresh_ts || nextGridSec(Date.now() / 1000));
   applyChrome();
   renderAll();
   // In static/PWA mode, also check data.json silently so cached home-screen apps stay fresh
