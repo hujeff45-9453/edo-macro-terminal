@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from liquidity import (
+    attach_liquidity,
     band_of,
     build_composite,
     fred_points_to_billions,
@@ -110,6 +111,36 @@ class CompositeTests(unittest.TestCase):
         self.assertIn("nfci", built["omitted"])
         used = [row["weight_used"] for row in built["contributions"] if not row["omitted"]]
         self.assertAlmostEqual(sum(used), 1.0, places=3)
+
+    def test_stale_tga_propagates_warning_to_net_liq_and_liq_score(self):
+        days = _weekdays(540)
+
+        def _metric(key: str, val: float, stale: bool = False):
+            return {
+                "key": key,
+                "value": val,
+                "as_of": days[-1] if not stale else days[-5],
+                "stale": stale,
+                "history": [{"date": d, "value": val} for d in (days if not stale else days[:-4])],
+            }
+
+        metrics = {
+            "walcl": _metric("walcl", 7000.0),
+            "tga": _metric("tga", 800.0, stale=True),
+            "rrp": _metric("rrp", 100.0),
+            "reserves": _metric("reserves", 3000.0),
+            "sr3": _metric("sr3", 5.0),
+            "srf": _metric("srf", 0.0),
+            "hy_oas": _metric("hy_oas", 3.5),
+            "nfci": _metric("nfci", -0.4),
+        }
+        attach_liquidity(metrics)
+        self.assertTrue(metrics["net_liq"]["stale"])
+        self.assertEqual(metrics["net_liq"]["stale_components"], ["tga"])
+        self.assertIn("TGA", metrics["net_liq"]["sub_label"])
+        self.assertIn("TGA", metrics["net_liq"]["sub_label_en"])
+        self.assertTrue(metrics["liq_score"]["stale"])
+        self.assertIn("tga", metrics["liq_score"]["stale_components"])
 
 
 class ParserTests(unittest.TestCase):

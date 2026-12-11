@@ -2,22 +2,36 @@
 
 from __future__ import annotations
 
+import io
+import time
 import unittest
+import urllib.error
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
+import build_static
+import data_fetcher
 from data_fetcher import (
+    _derived,
     _effr_chart_history,
     _fill_missing_closes,
+    _http_get,
     _prefer_extended_quote,
     build_sofr_iorb_history,
+    fetch_bofa_bull_bear,
+    fetch_metrics,
     implied_fomc_path,
 )
 from refresh_plan import (
     CATCHUP_GAP,
+    LIVE_SNAPSHOT_GAP,
     ORDER,
+    SPECS,
+    annotate,
     due_keys,
     is_due,
     iso_utc,
+    lag,
     last_published_trading_day,
     next_poll_ts,
 )
@@ -100,13 +114,26 @@ class LiveDueTests(unittest.TestCase):
         }
         self.assertFalse(is_due("us10y", metric, now, {}))
 
-    def test_uso_and_vix_closed_sunday_evening(self):
+    def test_vix_and_us10y_closed_sunday_evening(self):
+        self.assertNotIn("uso", ORDER)
+        self.assertNotIn("uso", SPECS)
         now = _at(2026, 12, 7, 1, 52)
-        for key in ("uso", "vix", "vix3m", "us10y"):
+        for key in ("vix", "vix3m", "us10y"):
             self.assertFalse(
                 is_due(key, {"key": key, "as_of": "2026-12-04", "value": 1}, now, {}),
                 key,
             )
+
+    def test_live_snapshot_gap_fits_thirty_minute_grid(self):
+        self.assertLessEqual(LIVE_SNAPSHOT_GAP, timedelta(minutes=30))
+        now = _at(2026, 12, 7, 1, 52)
+        metric = {
+            "key": "wti",
+            "as_of": "2026-12-06",
+            "value": 84.07,
+            "fetched_at": iso_utc(now - timedelta(minutes=30)),
+        }
+        self.assertTrue(is_due("wti", metric, now, {}))
 
 
 class OfficialDueTests(unittest.TestCase):
@@ -320,6 +347,285 @@ class ExtendedQuoteTests(unittest.TestCase):
         ts, price = _prefer_extended_quote(1796819886, 137.48, (1796763600, 137.17))
         self.assertEqual(ts, 1796819886)
         self.assertEqual(price, 137.48)
+
+
+class LagAndAnnotateTests(unittest.TestCase):
+    def test_lag_official_series_behind_vs_current(self):
+        # Monday 2026-12-07 10:10 ET (15:10 UTC): Friday EFFR (2026-12-04) expected.
+        now = _at(2026, 12, 7, 15, 10)
+        behind, expected = lag("fed", {"as_of": "2026-12-03", "value": 3.89}, now)
+        self.assertTrue(behind)
+        self.assertEqual(expected, "2026-12-04")
+
+        behind_ok, expected_ok = lag("fed", {"as_of": "2026-12-04", "value": 3.89}, now)
+        self.assertFalse(behind_ok)
+        self.assertEqual(expected_ok, "2026-12-04")
+
+    def test_lag_bofa_older_than_8_days_is_stale(self):
+        now = _at(2026, 12, 11, 15, 0)
+        stale_old, expected = lag("bofa_bb", {"as_of": "2026-11-20", "value": 7.1}, now)
+        self.assertTrue(stale_old)
+        self.assertIsNotNone(expected)
+
+        stale_fresh, _ = lag("bofa_bb", {"as_of": "2026-12-05", "value": 6.1}, now)
+        self.assertFalse(stale_fresh)
+
+        stale_flagged, _ = lag("bofa_bb", {"as_of": "2026-12-11", "value": 6.1, "status": "stale"}, now)
+        self.assertTrue(stale_flagged)
+
+    def test_lag_live_open_session_90_minute_threshold(self):
+        # Sunday 2026-12-06 20:52 ET == 2026-12-07 01:52 UTC (Globex open).
+        now = _at(2026, 12, 7, 1, 52)
+        fresh = {
+            "key": "wti",
+            "as_of": "2026-12-06",
+            "value": 84.1,
+            "quote_ts": iso_utc(now - timedelta(minutes=45)),
+        }
+        self.assertEqual(lag("wti", fresh, now)[0], False)
+
+        stale = {
+            "key": "wti",
+            "as_of": "2026-12-06",
+            "value": 84.1,
+            "quote_ts": iso_utc(now - timedelta(minutes=95)),
+        }
+        self.assertEqual(lag("wti", stale, now)[0], True)
+
+        missing_ts = {"key": "wti", "as_of": "2026-12-06", "value": 84.1}
+        self.assertEqual(lag("wti", missing_ts, now)[0], True)
+
+    def test_lag_live_closed_session_checks_last_session_date(self):
+        # Saturday 2026-12-05 18:00 UTC: last session close was Friday 2026-12-04.
+        now = _at(2026, 12, 5, 18, 0)
+        current, expected = lag("wti", {"key": "wti", "as_of": "2026-12-04", "value": 83.15}, now)
+        self.assertFalse(current)
+        self.assertEqual(expected, "2026-12-04")
+
+        behind, expected_b = lag("wti", {"key": "wti", "as_of": "2026-12-03", "value": 82.0}, now)
+        self.assertTrue(behind)
+        self.assertEqual(expected_b, "2026-12-04")
+
+    def test_annotate_writes_stale_expected_and_never_demotes_open_live_quote(self):
+        # Globex open, quote_ts is 40 minutes old (>20m old build threshold, <90m stale).
+        now = _at(2026, 12, 7, 1, 52)
+        m = {
+            "key": "wti",
+            "as_of": "2026-12-06",
+            "value": 84.1,
+            "quote_ts": iso_utc(now - timedelta(minutes=40)),
+        }
+        annotate(m, now, fetched=True)
+        self.assertEqual(m["freshness"], "live")
+        self.assertFalse(m["stale"])
+        self.assertEqual(m["expected_as_of"], "2026-12-06")
+        self.assertEqual(m["last_ok_at"], iso_utc(now))
+
+        # Even when quote_ts is 100 minutes old, freshness stays "live" while stale=True.
+        m_old = {
+            "key": "wti",
+            "as_of": "2026-12-06",
+            "value": 84.1,
+            "quote_ts": iso_utc(now - timedelta(minutes=100)),
+        }
+        annotate(m_old, now, fetched=False)
+        self.assertEqual(m_old["freshness"], "live")
+        self.assertTrue(m_old["stale"])
+
+
+class FetchResilienceTests(unittest.TestCase):
+    def test_keep_old_value_on_failure_and_persist_errors_until_recovery(self):
+        prev_metric = {
+            "key": "wti",
+            "name": "WTI 原油",
+            "value": 83.15,
+            "display": "$83.15",
+            "as_of": "2026-12-04",
+            "status": "ok",
+            "last_ok_at": "2026-12-04T21:00:00Z",
+        }
+        previous = {
+            "metrics": {
+                "wti": dict(prev_metric),
+                "uso": {"key": "uso", "value": 138.0, "as_of": "2026-12-04"},
+            },
+            "errors": {"vix": "previous vix error"},
+        }
+
+        def failing_wti():
+            raise RuntimeError("upstream 503")
+
+        with mock.patch.object(data_fetcher, "_tasks", return_value={"wti": failing_wti}):
+            out = fetch_metrics(only=["wti"], previous=previous, timeout=5.0, retry_delay=0.0)
+
+        # USO dropped because it is not in ORDER.
+        self.assertNotIn("uso", out["metrics"])
+        # Last good value preserved with fetch_error and last_ok_at.
+        m = out["metrics"]["wti"]
+        self.assertEqual(m["value"], 83.15)
+        self.assertEqual(m["as_of"], "2026-12-04")
+        self.assertEqual(m["last_ok_at"], "2026-12-04T21:00:00Z")
+        self.assertIn("fetch_error", m)
+        self.assertIn("upstream 503", m["fetch_error"]["msg"])
+        self.assertIn("at", m["fetch_error"])
+        # Errors persisted across runs.
+        self.assertIn("wti", out["errors"])
+        self.assertIn("vix", out["errors"])
+
+        # Subsequent due run touching only another key keeps wti error.
+        with mock.patch.object(
+            data_fetcher,
+            "_tasks",
+            return_value={"brent": lambda: {"key": "brent", "value": 91.0, "as_of": "2026-12-04", "status": "ok"}},
+        ):
+            out2 = fetch_metrics(only=["brent"], previous=out, timeout=5.0, retry_delay=0.0)
+        self.assertIn("wti", out2["errors"])
+        self.assertIn("fetch_error", out2["metrics"]["wti"])
+
+        # Recovery clears fetch_error and payload.errors["wti"].
+        with mock.patch.object(
+            data_fetcher,
+            "_tasks",
+            return_value={"wti": lambda: {"key": "wti", "value": 85.0, "as_of": "2026-12-07", "status": "ok"}},
+        ):
+            out3 = fetch_metrics(only=["wti"], previous=out2, timeout=5.0, retry_delay=0.0)
+        self.assertNotIn("wti", out3["errors"])
+        self.assertNotIn("fetch_error", out3["metrics"]["wti"])
+        self.assertEqual(out3["metrics"]["wti"]["value"], 85.0)
+
+    def test_fetch_metrics_whole_task_retry_recovers_transient_failure(self):
+        attempts = {"n": 0}
+
+        def flaky():
+            attempts["n"] += 1
+            if attempts["n"] == 1:
+                raise RuntimeError("transient blip")
+            return {"key": "wti", "value": 84.5, "as_of": "2026-12-07", "status": "ok"}
+
+        with mock.patch.object(data_fetcher, "_tasks", return_value={"wti": flaky}):
+            out = fetch_metrics(only=["wti"], previous={"metrics": {}}, timeout=5.0, retry_delay=0.0)
+
+        self.assertEqual(attempts["n"], 2)
+        self.assertEqual(out["metrics"]["wti"]["value"], 84.5)
+        self.assertNotIn("wti", out["errors"])
+
+    def test_fetch_metrics_deadline_keeps_old_value_for_slow_task(self):
+        def slow_task():
+            time.sleep(0.5)
+            return {"key": "wti", "value": 99.0, "as_of": "2026-12-07", "status": "ok"}
+
+        previous = {
+            "metrics": {
+                "wti": {"key": "wti", "value": 83.0, "as_of": "2026-12-04", "last_ok_at": "2026-12-04T20:00:00Z"},
+            }
+        }
+        with mock.patch.object(data_fetcher, "_tasks", return_value={"wti": slow_task}):
+            out = fetch_metrics(only=["wti"], previous=previous, timeout=0.05, retry_delay=0.0)
+
+        self.assertEqual(out["metrics"]["wti"]["value"], 83.0)
+        self.assertIn("fetch_error", out["metrics"]["wti"])
+        self.assertIn("timed out", out["metrics"]["wti"]["fetch_error"]["msg"])
+        self.assertIn("wti", out["errors"])
+
+    def test_http_get_retries_on_429_and_honors_retry_after(self):
+        class _Resp:
+            def __init__(self, data: bytes):
+                self._data = data
+
+            def read(self):
+                return self._data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        calls = {"n": 0}
+        sleeps: list[float] = []
+
+        def fake_urlopen(req, timeout=None):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise urllib.error.HTTPError(
+                    req.full_url, 429, "Too Many Requests", {"Retry-After": "2"}, io.BytesIO(b"")
+                )
+            return _Resp(b"ok-body")
+
+        with mock.patch.object(data_fetcher.urllib.request, "urlopen", side_effect=fake_urlopen), mock.patch.object(
+            data_fetcher.time, "sleep", side_effect=sleeps.append
+        ):
+            body = _http_get("https://example.com/test", retries=3)
+
+        self.assertEqual(body, b"ok-body")
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(len(sleeps), 1)
+        self.assertGreaterEqual(sleeps[0], 2.0)
+
+    def test_vix_ratio_requires_matching_dates(self):
+        matched = _derived(
+            {
+                "vix": {"value": 20.0, "as_of": "2026-12-11"},
+                "vix3m": {"value": 22.0, "as_of": "2026-12-11"},
+            }
+        )
+        self.assertAlmostEqual(matched["vix_ratio"], 20.0 / 22.0, places=3)
+        self.assertFalse(matched["vix_ratio_mixed_date"])
+
+        mixed = _derived(
+            {
+                "vix": {"value": 20.0, "as_of": "2026-12-11"},
+                "vix3m": {"value": 22.0, "as_of": "2026-12-10"},
+            }
+        )
+        self.assertIsNone(mixed["vix_ratio"])
+        self.assertTrue(mixed["vix_ratio_mixed_date"])
+        self.assertEqual(mixed["vix_alert"], "mixed")
+        self.assertEqual(mixed["vix_ratio_dates"], {"vix": "2026-12-11", "vix3m": "2026-12-10"})
+
+    def test_bofa_raises_when_all_sources_fail_and_flags_stale_when_old(self):
+        with mock.patch.object(
+            data_fetcher, "_bofa_google_news_readings", side_effect=RuntimeError("gnews down")
+        ), mock.patch.object(
+            data_fetcher, "_bofa_bing_news_readings", side_effect=RuntimeError("bing down")
+        ):
+            with self.assertRaises(RuntimeError):
+                fetch_bofa_bull_bear()
+
+        # When Bing succeeds with an old reading (>8 days), status must be "stale" and fallback labeled.
+        with mock.patch.object(
+            data_fetcher, "_bofa_google_news_readings", side_effect=RuntimeError("gnews empty")
+        ), mock.patch.object(
+            data_fetcher, "_bofa_bing_news_readings", return_value={"2026-11-20": 7.1}
+        ):
+            res = fetch_bofa_bull_bear()
+        self.assertEqual(res["status"], "stale")
+        self.assertEqual(res["fallback"], "bing_news")
+        self.assertIn("Bing News fallback", res["source"])
+
+    def test_build_static_rebase_preserves_last_full_refresh_and_prunes_removed_keys(self):
+        remote = {
+            "metrics": {
+                "wti": {"key": "wti", "value": 84.0, "as_of": "2026-12-11", "fetched_at": "2026-12-11T14:55:00Z"},
+                "uso": {"key": "uso", "value": 138.0, "as_of": "2026-12-11"},
+            },
+            "errors": {"tga": "timeout"},
+            "last_full_refresh": {"id": "premarket-20261211", "at": "2026-12-11T13:32:00Z"},
+        }
+        local = {
+            "metrics": {
+                "wti": {"key": "wti", "value": 83.5, "as_of": "2026-12-11", "fetched_at": "2026-12-11T14:30:00Z"},
+                "brent": {"key": "brent", "value": 92.0, "as_of": "2026-12-11", "fetched_at": "2026-12-11T15:00:00Z"},
+            },
+            "errors": {},
+            "last_full_refresh": {"id": "premarket-20261210", "at": "2026-12-10T13:32:00Z"},
+        }
+        merged = build_static._rebase(local, remote, "due", {"brent"}, ["brent"], "", {"brent"})
+        self.assertNotIn("uso", merged["metrics"])
+        self.assertEqual(merged["metrics"]["wti"]["value"], 84.0)
+        self.assertEqual(merged["metrics"]["brent"]["value"], 92.0)
+        self.assertEqual(merged["last_full_refresh"]["id"], "premarket-20261211")
+        self.assertEqual(merged["errors"]["tga"], "timeout")
 
 
 if __name__ == "__main__":

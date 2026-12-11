@@ -11,9 +11,19 @@ BUILD = (ROOT / "build_static.py").read_text(encoding="utf-8")
 
 
 class ThemeStaticTests(unittest.TestCase):
-    def test_service_worker_cache_is_v4(self):
-        self.assertIn("const CACHE_NAME = 'edo-macro-v4';", BUILD)
-        self.assertNotIn("edo-macro-v3", BUILD)
+    def test_service_worker_cache_is_v5(self):
+        self.assertIn("const CACHE_NAME = 'edo-macro-v5';", BUILD)
+        self.assertNotIn("edo-macro-v4", BUILD)
+
+    def test_uso_removed_and_refresh_resilience_present(self):
+        self.assertNotIn("United States Oil Fund", HTML)
+        self.assertNotIn('session === "uso"', HTML)
+        self.assertNotIn("api.allorigins.win", HTML)
+        self.assertIn("Promise.any(", HTML)
+        self.assertIn("corsproxy.net", HTML)
+        self.assertIn("sessionStorage", HTML)
+        self.assertIn('id="stale-banner"', HTML)
+        self.assertIn('[data-theme="sumi"] .stale-banner', HTML)
 
     def test_theme_persists_and_paints_before_css(self):
         head, style_tag, rest = HTML.partition("<style>")
