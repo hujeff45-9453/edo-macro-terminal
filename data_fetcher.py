@@ -11,19 +11,18 @@ Fetches live market data for:
   [Energy & Metals]
    7. WTI Crude Oil (CL=F via Yahoo Finance)
    8. Brent Crude Oil (BZ=F via Yahoo Finance)
-   9. USO Oil ETF (USO via Yahoo Finance)
-  10. Spot Gold XAU/USD (gold-api.com + GC=F curve)
-  11. Spot Silver XAG/USD (gold-api.com + SI=F curve)
-  12. Spot Copper HG/USD (gold-api.com + HG=F curve)
+   9. Spot Gold XAU/USD (gold-api.com + GC=F curve)
+  10. Spot Silver XAG/USD (gold-api.com + SI=F curve)
+  11. Spot Copper HG/USD (gold-api.com + HG=F curve)
   [Volatility, Sentiment & Positioning]
-  13. CBOE VIX (^VIX via Yahoo Finance)
-  14. CBOE VIX3M (^VIX3M via Yahoo Finance)
-  15. AAII Investor Sentiment Survey (aaii.com/sentimentsurvey/sent_results)
-  16. CBOE Equity Put/Call Ratio (cdn.cboe.com daily options JSON)
-  17. NAAIM Exposure Index (StockCharts !NAAIM; official table is paid after 2026-09)
-  18. FINRA Margin Debt (FINRA monthly series via thetrading.tools CSV)
-  19. Insider Buy/Sell Ratio (GuruFocus USA Overall Market via News RSS)
-  20. BofA Bull & Bear Indicator (BofA Flow Show via Google News RSS)
+  12. CBOE VIX (^VIX via Yahoo Finance)
+  13. CBOE VIX3M (^VIX3M via Yahoo Finance)
+  14. AAII Investor Sentiment Survey (aaii.com/sentimentsurvey/sent_results)
+  15. CBOE Equity Put/Call Ratio (cdn.cboe.com daily options JSON)
+  16. NAAIM Exposure Index (StockCharts !NAAIM; official table is paid after 2026-09)
+  17. FINRA Margin Debt (FINRA monthly series via thetrading.tools CSV)
+  18. Insider Buy/Sell Ratio (GuruFocus USA Overall Market via News RSS)
+  19. BofA Bull & Bear Indicator (BofA Flow Show via Google News + Bing News RSS)
   [Liquidity]  see liquidity.py. SOFR−IORB is the sr3 card, not fetched again.
 """
 
@@ -34,10 +33,14 @@ import copy
 import csv
 import email.utils
 import html as html_lib
+import http.client
 import io
 import json
 import math
+import random
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -58,11 +61,15 @@ from liquidity import (
 from refresh_plan import (
     LIVE_KEYS,
     ORDER,
+    SPECS,
     annotate,
     et_day_from_unix,
     is_trading_day,
+    iso_utc,
     last_published_trading_day,
     metrics_of,
+    session_open,
+    to_et,
 )
 
 UA = (
@@ -71,6 +78,9 @@ UA = (
 )
 TZ_TAIPEI = timezone(timedelta(hours=8))
 CACHE_FILE = Path(__file__).parent / "cache.json"
+_YAHOO_HOSTS = ("query1.finance.yahoo.com", "query2.finance.yahoo.com")
+_RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
+_MAX_RETRY_AFTER = 15.0
 
 
 def _prefer_extended_quote(
@@ -87,15 +97,70 @@ def _prefer_extended_quote(
     return ts, price
 
 
+def _parse_retry_after(header_value: str | None, now: datetime | None = None) -> float | None:
+    if not header_value:
+        return None
+    text = str(header_value).strip()
+    if not text:
+        return None
+    try:
+        return max(0.0, min(float(text), _MAX_RETRY_AFTER))
+    except ValueError:
+        pass
+    try:
+        target = email.utils.parsedate_to_datetime(text)
+        if target.tzinfo is None:
+            target = target.replace(tzinfo=timezone.utc)
+        ref = now if now is not None else datetime.now(timezone.utc)
+        return max(0.0, min((target - ref).total_seconds(), _MAX_RETRY_AFTER))
+    except Exception:
+        return None
+
+
+def _yahoo_get_json(path_and_query: str, timeout: int = 15) -> tuple[dict[str, Any], str]:
+    """Fetch Yahoo Finance JSON from query1 with query2 fallback."""
+    last_exc: Exception | None = None
+    for idx, host in enumerate(_YAHOO_HOSTS):
+        url = f"https://{host}{path_and_query}"
+        try:
+            raw = json.loads(_http_get(url, timeout=timeout).decode("utf-8"))
+            return raw, ("query1" if idx == 0 else "query2")
+        except Exception as exc:
+            last_exc = exc
+    assert last_exc is not None
+    raise last_exc
+
+
+def _yahoo_spark_quote(symbol: str) -> tuple[int, float, str] | None:
+    """Latest quote from Yahoo's spark endpoint (query1 -> query2) for stale charts."""
+    encoded = urllib.parse.quote(symbol, safe="")
+    try:
+        raw, host = _yahoo_get_json(
+            f"/v7/finance/spark?symbols={encoded}&range=1d&interval=1d",
+            timeout=12,
+        )
+    except Exception:
+        return None
+    rows = (raw.get("spark") or {}).get("result") or []
+    if not rows:
+        return None
+    resp = (rows[0].get("response") or [None])[0]
+    meta = (resp or {}).get("meta") or {}
+    ts = meta.get("regularMarketTime")
+    price = meta.get("regularMarketPrice")
+    if ts is None or price is None:
+        return None
+    return int(ts), float(price), host
+
+
 def _yahoo_intraday_last(symbol: str) -> tuple[int, float] | None:
     """Last 1-minute trade, including the extended session. None if Yahoo has none."""
     encoded = urllib.parse.quote(symbol, safe="")
-    url = (
-        f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}"
-        "?range=1d&interval=1m&includePrePost=true"
-    )
     try:
-        raw = json.loads(_http_get(url, timeout=15).decode("utf-8"))
+        raw, _host = _yahoo_get_json(
+            f"/v8/finance/chart/{encoded}?range=1d&interval=1m&includePrePost=true",
+            timeout=15,
+        )
     except Exception:
         return None
     result = ((raw.get("chart") or {}).get("result") or [None])[0]
@@ -122,6 +187,8 @@ def _http_get(
     timeout: int = 15,
     extra_headers: dict[str, str] | None = None,
     user_agent: str | None = UA,
+    retries: int = 3,
+    backoff_base: float = 0.6,
 ) -> bytes:
     # user_agent=None omits the header so urllib sends its default. FRED stalls
     # on a browser User-Agent; Treasury and Yahoo accept the browser UA.
@@ -130,9 +197,35 @@ def _http_get(
         headers["User-Agent"] = user_agent
     if extra_headers:
         headers.update(extra_headers)
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+    attempts = max(1, retries + 1)
+    last_exc: Exception | None = None
+    for attempt in range(attempts):
+        delay: float | None = None
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code not in _RETRYABLE_STATUS or attempt == attempts - 1:
+                raise
+            delay = _parse_retry_after(exc.headers.get("Retry-After") if exc.headers else None)
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            ConnectionError,
+            http.client.HTTPException,
+        ) as exc:
+            last_exc = exc
+            if attempt == attempts - 1:
+                raise
+        if delay is None:
+            base = backoff_base * (2 ** attempt)
+            delay = base + random.uniform(0.0, 0.35 * base)
+        time.sleep(delay)
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError(f"no response for {url}")
 
 
 def _http_post_json(
@@ -166,8 +259,10 @@ def fetch_yahoo_series(
     range_str: str = "6mo",
 ) -> dict[str, Any]:
     encoded = urllib.parse.quote(symbol, safe="")
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?range={range_str}&interval=1d"
-    raw = json.loads(_http_get(url, timeout=15).decode("utf-8"))
+    raw, chart_host = _yahoo_get_json(
+        f"/v8/finance/chart/{encoded}?range={range_str}&interval=1d",
+        timeout=15,
+    )
     result = raw["chart"]["result"][0]
     meta = result.get("meta", {})
     timestamps = result.get("timestamp") or []
@@ -200,12 +295,36 @@ def fetch_yahoo_series(
     if not history:
         raise ValueError(f"Empty history for {symbol}")
 
+    fallbacks: list[str] = []
+    if chart_host != "query1":
+        fallbacks.append(chart_host)
+
     regular_ts = meta.get("regularMarketTime")
     regular_price = meta.get("regularMarketPrice")
     if meta.get("hasPrePostMarketData"):
         regular_ts, regular_price = _prefer_extended_quote(
             regular_ts, regular_price, _yahoo_intraday_last(symbol)
         )
+
+    now_utc = datetime.now(timezone.utc)
+    spec = SPECS.get(key)
+    prelim_day = et_day_from_unix(regular_ts) if regular_ts else history[-1]["date"]
+    open_now = bool(spec and session_open(spec.session, now_utc))
+    expected_day = (
+        to_et(now_utc).date().isoformat()
+        if open_now
+        else last_published_trading_day(now_utc).isoformat()
+    )
+    quote_age = (now_utc.timestamp() - float(regular_ts)) if isinstance(regular_ts, (int, float)) else float("inf")
+    if regular_ts is None or prelim_day < expected_day or (open_now and quote_age > 20 * 60):
+        spark = _yahoo_spark_quote(symbol)
+        if spark is not None:
+            spark_ts, spark_price, spark_host = spark
+            if regular_ts is None or spark_ts > int(regular_ts):
+                regular_ts = spark_ts
+                regular_price = spark_price
+                fallbacks.append("spark" if spark_host == "query1" else f"spark/{spark_host}")
+
     current = float(regular_price if regular_price is not None else history[-1]["value"])
     prev_close = history[-2]["value"] if len(history) >= 2 else current
     quote_ts = _unix_to_iso(regular_ts)
@@ -225,8 +344,13 @@ def fetch_yahoo_series(
     change = current - prev_close
     change_pct = (change / prev_close * 100.0) if prev_close else 0.0
     vals = [p["value"] for p in history]
+    source = (
+        f"Yahoo Finance ({symbol}, {'+'.join(fallbacks)} fallback)"
+        if fallbacks
+        else f"Yahoo Finance ({symbol})"
+    )
 
-    return {
+    metric: dict[str, Any] = {
         "key": key,
         "category": category,
         "symbol": symbol,
@@ -245,10 +369,13 @@ def fetch_yahoo_series(
         "as_of": quote_day,
         "quote_ts": quote_ts,
         "market_state": meta.get("marketState"),
-        "source": f"Yahoo Finance ({symbol})",
+        "source": source,
         "status": "ok",
         "history": history,
     }
+    if fallbacks:
+        metric["fallback"] = "+".join(fallbacks)
+    return metric
 
 
 def fetch_spot_metal(
@@ -267,6 +394,7 @@ def fetch_spot_metal(
     )
     spot_price = None
     spot_date = base["as_of"]
+    spot_err: str | None = None
     try:
         spot_raw = json.loads(_http_get(f"https://api.gold-api.com/price/{spot_code}", timeout=10).decode("utf-8"))
         if spot_raw.get("price") is not None:
@@ -274,8 +402,9 @@ def fetch_spot_metal(
             if spot_raw.get("updatedAt"):
                 base["quote_ts"] = str(spot_raw["updatedAt"])
                 spot_date = str(spot_raw["updatedAt"])[:10]
-    except Exception:
+    except Exception as exc:
         spot_price = None
+        spot_err = str(exc)
 
     if spot_price and base["value"]:
         basis_ratio = spot_price / base["value"]
@@ -298,6 +427,12 @@ def fetch_spot_metal(
             base["as_of"] = spot_date
             base["symbol"] = f"{spot_code}/USD"
             base["source"] = f"Gold-API Spot ({spot_code}) + YF Curve"
+            base.pop("fallback", None)
+            return base
+
+    base["fallback"] = "yahoo_futures"
+    reason = f": {spot_err}" if spot_err else ""
+    base["source"] = f"Yahoo Finance ({yahoo_proxy}, spot fallback{reason})"
     return base
 
 
@@ -442,12 +577,14 @@ def _fred_dff_daily(start: str) -> list[dict[str, Any]]:
 def fetch_fed_rate() -> dict[str, Any]:
     end = datetime.now(timezone.utc).date()
     start = (end - timedelta(days=800)).isoformat()
+    fallback: str | None = None
     try:
         daily = _nyfed_effr_daily(start, end.isoformat())
         source = "Federal Reserve Bank of New York"
     except Exception:
         daily = _fred_dff_daily(start)
-        source = "FRED DFF (EFFR)"
+        source = "FRED DFF (EFFR, fallback)"
+        fallback = "fred_dff"
     if len(daily) < 2:
         raise ValueError("EFFR history was too short")
     span_days = (
@@ -472,7 +609,7 @@ def fetch_fed_rate() -> dict[str, Any]:
         else f"{effr:.2f}%"
     )
 
-    return {
+    metric: dict[str, Any] = {
         "key": "fed",
         "category": "rates",
         "symbol": "EFFR",
@@ -499,6 +636,9 @@ def fetch_fed_rate() -> dict[str, Any]:
         "chart_style": "step",
         "history": history,
     }
+    if fallback:
+        metric["fallback"] = fallback
+    return metric
 
 
 def fetch_aaii_sentiment() -> dict[str, Any]:
@@ -834,13 +974,15 @@ def fetch_naaim_exposure() -> dict[str, Any]:
         raise ValueError("NAAIM unavailable from StockCharts and the official public table")
     history = [history_map[k] for k in sorted(history_map)][-52:]
     latest_date = history[-1]["date"]
-    return _naaim_metric(
+    metric = _naaim_metric(
         history,
-        source="naaim.org (Public Feed, delayed)",
+        source="naaim.org (Public Feed, delayed fallback)",
         status="stale",
         sub_label=f"停更 · 官方公開表停在 {latest_date}（2026-09 起改付費）",
         sub_label_en=f"Stale · public table frozen at {latest_date} (paid since Sep 2026)",
     )
+    metric["fallback"] = "naaim_public_archive"
+    return metric
 
 
 def fetch_finra_margin_debt() -> dict[str, Any]:
@@ -983,56 +1125,161 @@ def fetch_insider_ratio(prev_cached: dict[str, Any] | None = None) -> dict[str, 
     }
 
 
-def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Search latest BofA Bull & Bear Indicator reading via Google News RSS + verified 2026 trajectory."""
+_BOFA_SEED_HISTORY = [
+    {"date": "2026-05-26", "value": 8.0, "high": 8.0, "low": 8.0},
+    {"date": "2026-08-14", "value": 8.3, "high": 8.3, "low": 8.3},
+    {"date": "2026-09-18", "value": 8.2, "high": 8.2, "low": 8.2},
+    {"date": "2026-10-08", "value": 8.1, "high": 8.1, "low": 8.1},
+    {"date": "2026-10-15", "value": 7.4, "high": 7.4, "low": 7.4},
+    {"date": "2026-11-20", "value": 7.1, "high": 7.1, "low": 7.1},
+]
+
+_BOFA_FROM_TO_RE = re.compile(
+    r"from\s+(\d\.\d|10\.0)\s+to\s+(\d\.\d|10\.0)\b",
+    re.I,
+)
+_BOFA_VAL_RE = re.compile(
+    r"(?:fell|slipped|dropped|slid|slides|rose|rises|climbed|jumped|edged|ticked|"
+    r"moved|rebounded|surged|sank|dipped|retreated|eased|declined|increased|"
+    r"stands?|stood|sits?|sat|remained|held|hit|hits|reached|at|to|:)\s+"
+    r"(?:to\s+)?(\d\.\d|10\.0)\b",
+    re.I,
+)
+
+
+def _extract_bofa_reading(text: str) -> float | None:
+    """Extract a 0.0–10.0 BofA Bull & Bear Indicator reading from headline or article text."""
+    clean = re.sub(r"<[^>]+>", " ", html_lib.unescape(text or ""))
+    clean = re.sub(r"\s+", " ", clean)
+    for match in re.finditer(r"Bull\s*(?:&|and)\s*Bear\s*(?:Indicator|Gauge)", clean, re.I):
+        window = clean[match.end() : match.end() + 95]
+        ft = _BOFA_FROM_TO_RE.search(window)
+        if ft:
+            reading = float(ft.group(2))
+            if 0.0 <= reading <= 10.0:
+                return round(reading, 1)
+        vm = _BOFA_VAL_RE.search(window)
+        if vm:
+            reading = float(vm.group(1))
+            if 0.0 <= reading <= 10.0:
+                return round(reading, 1)
+    return None
+
+
+def _parse_rss_pubdate(raw_date: str) -> str | None:
+    try:
+        pub_dt = email.utils.parsedate_to_datetime(raw_date.strip())
+    except (TypeError, ValueError):
+        return None
+    return pub_dt.strftime("%Y-%m-%d")
+
+
+def _bofa_google_news_readings() -> dict[str, float]:
+    """Primary feed: Google News RSS search for BofA Bull & Bear Indicator."""
     rss_url = (
         "https://news.google.com/rss/search?"
         "q=%22BofA%22+%22Bull+%26+Bear+Indicator%22+OR+%22Bull+and+Bear+Indicator%22&hl=en-US&gl=US&ceid=US:en"
     )
-    # Verified BofA Flow Show checkpoints through late Nov 2026
-    seed_history = [
-        {"date": "2026-05-26", "value": 8.0, "high": 8.0, "low": 8.0},
-        {"date": "2026-08-14", "value": 8.3, "high": 8.3, "low": 8.3},
-        {"date": "2026-09-18", "value": 8.2, "high": 8.2, "low": 8.2},
-        {"date": "2026-10-08", "value": 8.1, "high": 8.1, "low": 8.1},
-        {"date": "2026-10-15", "value": 7.4, "high": 7.4, "low": 7.4},
-        {"date": "2026-11-20", "value": 7.1, "high": 7.1, "low": 7.1},
-    ]
-    history_map: dict[str, dict[str, Any]] = {p["date"]: dict(p) for p in seed_history}
+    xml = _http_get(rss_url, timeout=12).decode("utf-8", "ignore")
+    items = re.findall(r"<item>(.*?)</item>", xml, re.S)
+    readings: dict[str, float] = {}
+    for item in items[:20]:
+        t_m = re.search(r"<title>(.*?)</title>", item, re.S)
+        d_m = re.search(r"<pubDate>(.*?)</pubDate>", item, re.S)
+        desc_m = re.search(r"<description>(.*?)</description>", item, re.S)
+        if not t_m or not d_m:
+            continue
+        ds = _parse_rss_pubdate(d_m.group(1))
+        if not ds or ds < "2026-10-01":
+            continue
+        blob = t_m.group(1) + " " + (desc_m.group(1) if desc_m else "")
+        reading = _extract_bofa_reading(blob)
+        if reading is not None:
+            readings[ds] = reading
+    return readings
+
+
+def _bofa_bing_news_readings() -> dict[str, float]:
+    """Secondary feed: Bing News RSS snippets plus article body extraction."""
+    rss_url = (
+        "https://www.bing.com/news/search?"
+        "q=%22Bull+%26+Bear+Indicator%22+BofA&qft=interval%3d%228%22&format=rss"
+    )
+    xml = _http_get(rss_url, timeout=12).decode("utf-8", "ignore")
+    items = re.findall(r"<item>(.*?)</item>", xml, re.S)
+    readings: dict[str, float] = {}
+    article_candidates: list[tuple[str, str]] = []
+    for item in items[:12]:
+        t_m = re.search(r"<title>(.*?)</title>", item, re.S)
+        d_m = re.search(r"<pubDate>(.*?)</pubDate>", item, re.S)
+        desc_m = re.search(r"<description>(.*?)</description>", item, re.S)
+        l_m = re.search(r"<link>(.*?)</link>", item, re.S)
+        if not d_m:
+            continue
+        ds = _parse_rss_pubdate(d_m.group(1))
+        if not ds or ds < "2026-10-01":
+            continue
+        blob = (t_m.group(1) if t_m else "") + " " + (desc_m.group(1) if desc_m else "")
+        reading = _extract_bofa_reading(blob)
+        if reading is not None:
+            readings[ds] = reading
+            continue
+        if l_m:
+            raw_link = html_lib.unescape(l_m.group(1).strip())
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
+            target = (qs.get("url") or [""])[0]
+            if target.startswith("http"):
+                article_candidates.append((ds, target))
+
+    article_candidates.sort(key=lambda pair: pair[0], reverse=True)
+    fetched_articles = 0
+    for ds, target in article_candidates:
+        if ds in readings or fetched_articles >= 4:
+            continue
+        fetched_articles += 1
+        try:
+            body = _http_get(target, timeout=8, retries=1).decode("utf-8", "ignore")
+        except Exception:
+            continue
+        reading = _extract_bofa_reading(body)
+        if reading is not None:
+            readings[ds] = reading
+    return readings
+
+
+def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Fetch latest BofA Bull & Bear Indicator via Google News RSS + Bing News RSS.
+
+    Never swallows all source failures and never serves seed-only history as fresh.
+    """
+    source_errors: list[str] = []
+    google_readings: dict[str, float] = {}
+    bing_readings: dict[str, float] = {}
+
+    try:
+        google_readings = _bofa_google_news_readings()
+    except Exception as exc:
+        source_errors.append(f"Google News RSS: {exc}")
+
+    try:
+        bing_readings = _bofa_bing_news_readings()
+    except Exception as exc:
+        source_errors.append(f"Bing News RSS: {exc}")
+
+    if len(source_errors) == 2:
+        raise RuntimeError(f"BofA Bull & Bear sources failed ({'; '.join(source_errors)})")
+
+    history_map: dict[str, dict[str, Any]] = {p["date"]: dict(p) for p in _BOFA_SEED_HISTORY}
     if prev_cached and isinstance(prev_cached.get("history"), list):
         for p in prev_cached["history"]:
             if p.get("date") and p.get("value") is not None:
-                history_map[p["date"]] = p
+                history_map[p["date"]] = dict(p)
 
-    try:
-        xml = _http_get(rss_url, timeout=12).decode("utf-8", "ignore")
-        items = re.findall(r"<item>(.*?)</item>", xml, re.S)
-        for item in items[:15]:
-            t_m = re.search(r"<title>(.*?)</title>", item, re.S)
-            d_m = re.search(r"<pubDate>(.*?)</pubDate>", item, re.S)
-            if not t_m or not d_m:
-                continue
-            title = html_lib.unescape(t_m.group(1))
-            # Extract numeric reading 0.0 - 10.0 near "Bull & Bear Indicator"
-            val_m = re.search(
-                r"Bull\s*(?:&|and)\s*Bear\s*Indicator[^0-9]{0,28}(\d(?:\.\d)?|10(?:\.0)?)",
-                title,
-                re.I,
-            )
-            if not val_m:
-                continue
-            reading = float(val_m.group(1))
-            if not (0.0 <= reading <= 10.0):
-                continue
-            try:
-                pub_dt = email.utils.parsedate_to_datetime(d_m.group(1).strip())
-                ds = pub_dt.strftime("%Y-%m-%d")
-                if ds >= "2026-10-01":
-                    history_map[ds] = {"date": ds, "value": round(reading, 1), "high": round(reading, 1), "low": round(reading, 1)}
-            except Exception:
-                pass
-    except Exception:
-        pass
+    for ds, reading in google_readings.items():
+        history_map[ds] = {"date": ds, "value": reading, "high": reading, "low": reading}
+    for ds, reading in bing_readings.items():
+        if ds not in google_readings:
+            history_map[ds] = {"date": ds, "value": reading, "high": reading, "low": reading}
 
     history = [history_map[k] for k in sorted(history_map.keys())]
     latest = history[-1]
@@ -1040,6 +1287,31 @@ def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str,
     change = round(latest["value"] - prev["value"], 1)
     change_pct = round((change / prev["value"]) * 100.0, 2) if prev["value"] else 0.0
     vals = [p["value"] for p in history]
+
+    live_dates = set(google_readings) | set(bing_readings)
+    prev_was_live = bool(
+        prev_cached
+        and prev_cached.get("as_of") == latest["date"]
+        and prev_cached.get("fallback") != "seed"
+        and prev_cached.get("status") != "error"
+    )
+    is_seed_only = latest["date"] not in live_dates and not prev_was_live
+
+    try:
+        age_days = (datetime.now(timezone.utc).date() - date.fromisoformat(latest["date"])).days
+    except ValueError:
+        age_days = 99
+    is_stale = is_seed_only or age_days > 8
+
+    fallback: str | None = None
+    if is_seed_only:
+        source = "BofA Flow Show (seed fallback — no live match)"
+        fallback = "seed"
+    elif latest["date"] in bing_readings and latest["date"] not in google_readings:
+        source = "BofA Global Research (Flow Show, Bing News fallback)"
+        fallback = "bing_news"
+    else:
+        source = "BofA Global Research (Flow Show)"
 
     if latest["value"] >= 8.0:
         zone = "極度貪婪 · 賣出訊號 (≥8.0)"
@@ -1054,7 +1326,7 @@ def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str,
         zone = "中性區間 (2.0 – 8.0)"
         zone_en = "Neutral (2.0 – 8.0)"
 
-    return {
+    metric: dict[str, Any] = {
         "key": "bofa_bb",
         "category": "sentiment",
         "symbol": "BOFA-BB",
@@ -1073,10 +1345,13 @@ def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str,
         "high_period": round(max(vals), 1),
         "low_period": round(min(vals), 1),
         "as_of": latest["date"],
-        "source": "BofA Global Research (Flow Show)",
-        "status": "ok",
+        "source": source,
+        "status": "stale" if is_stale else "ok",
         "history": history,
     }
+    if fallback:
+        metric["fallback"] = fallback
+    return metric
 
 
 _MONTH_CODE = "FGHJKMNQUVXZ"
@@ -1275,6 +1550,7 @@ def fetch_us_2y() -> dict[str, Any]:
     errors: list[str] = []
     source = "U.S. Treasury Daily Yield Curve"
     symbol = "US2Y"
+    fallback: str | None = None
     for year in (now.year, now.year - 1):
         try:
             points.extend(_treasury_2y_year(year))
@@ -1283,8 +1559,9 @@ def fetch_us_2y() -> dict[str, Any]:
     if not points:
         try:
             points = _fred_dgs2_points()
-            source = "FRED DGS2 (H.15)"
+            source = "FRED DGS2 (H.15, fallback)"
             symbol = "DGS2"
+            fallback = "fred_dgs2"
         except Exception as exc:
             errors.append(f"FRED: {exc}")
     through = last_published_trading_day(now).isoformat()
@@ -1297,8 +1574,9 @@ def fetch_us_2y() -> dict[str, Any]:
                 for day, close in extra
                 if day <= through and is_trading_day(date.fromisoformat(day)) and 0.0 < close < 25.0
             ]
-            source = "CNBC US2Y (Tradeweb)"
+            source = "CNBC US2Y (Tradeweb, fallback)"
             symbol = "US2Y"
+            fallback = "cnbc_us2y"
         else:
             points, filled = _fill_missing_closes(points, extra, through)
     except Exception as exc:
@@ -1307,14 +1585,20 @@ def fetch_us_2y() -> dict[str, Any]:
         detail = "; ".join(errors) if errors else "no rows"
         raise ValueError(f"US 2Y unavailable ({detail})")
     if filled:
-        source = f"{source} + CNBC US2Y for {', '.join(filled)} (official curve had not posted)"
-    return _yield_metric(points, symbol=symbol, source=source)
+        source = f"{source} + CNBC US2Y fallback for {', '.join(filled)} (official curve had not posted)"
+        fallback = f"{fallback}+cnbc_us2y" if fallback else "cnbc_us2y_gap_fill"
+    metric = _yield_metric(points, symbol=symbol, source=source)
+    if fallback:
+        metric["fallback"] = fallback
+    return metric
 
 
-def _yahoo_daily_bars(symbol: str, range_str: str = "6mo") -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def _yahoo_daily_bars(symbol: str, range_str: str = "6mo") -> tuple[dict[str, Any], list[dict[str, Any]], str]:
     encoded = urllib.parse.quote(symbol, safe="")
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?range={range_str}&interval=1d"
-    raw = json.loads(_http_get(url, timeout=15).decode("utf-8"))
+    raw, host = _yahoo_get_json(
+        f"/v8/finance/chart/{encoded}?range={range_str}&interval=1d",
+        timeout=15,
+    )
     result = (raw.get("chart") or {}).get("result") or []
     if not result:
         err = (raw.get("chart") or {}).get("error")
@@ -1366,7 +1650,7 @@ def _yahoo_daily_bars(symbol: str, range_str: str = "6mo") -> tuple[dict[str, An
                 "low": price,
                 "volume": meta.get("regularMarketVolume"),
             })
-    return meta, bars
+    return meta, bars, host
 
 
 def fetch_futures_curve(
@@ -1401,7 +1685,7 @@ def fetch_futures_curve(
     def _one(spec: tuple[str, str]) -> dict[str, Any] | None:
         contract_month, symbol = spec
         try:
-            meta, bars = _yahoo_daily_bars(symbol, "6mo")
+            meta, bars, host = _yahoo_daily_bars(symbol, "6mo")
         except Exception:
             return None
         price = round(bars[-1]["close"], 4)
@@ -1429,6 +1713,7 @@ def fetch_futures_curve(
             "prev_implied_rate": round(100.0 - prev_price, 4) if prev_price is not None else None,
             "volume": int(volume) if isinstance(volume, (int, float)) else None,
             "_history": history,
+            "_host": host,
         }
 
     loaded: list[dict[str, Any]] = []
@@ -1451,9 +1736,11 @@ def fetch_futures_curve(
 
     front = fresh[0]
     history = front.pop("_history")
+    used_query2 = any(row.get("_host") == "query2" for row in fresh)
     contracts = []
     for row in fresh:
         row.pop("_history", None)
+        row.pop("_host", None)
         contracts.append(row)
 
     current = float(front["implied_rate"])
@@ -1472,7 +1759,7 @@ def fetch_futures_curve(
     curve_en = " · ".join(
         f"{_MONTH_EN[int(c['contract_month'][5:7]) - 1]} {c['implied_rate']:.4f}" for c in contracts
     )
-    return {
+    metric: dict[str, Any] = {
         "key": key,
         "category": "rates",
         "symbol": front["symbol"],
@@ -1493,13 +1780,16 @@ def fetch_futures_curve(
         "as_of": front["as_of"],
         "quote_ts": front.get("quote_ts"),
         "market_state": front.get("market_state"),
-        "source": source,
+        "source": f"{source} (query2 fallback)" if used_query2 else source,
         "status": "ok",
         "sub_label": f"隱含利率 {curve}",
         "sub_label_en": f"Implied {curve_en}",
         "contracts": contracts,
         "history": history,
     }
+    if used_query2:
+        metric["fallback"] = "query2"
+    return metric
 
 
 def _sofr_points(start: str, end: str) -> list[tuple[str, float]]:
@@ -1787,9 +2077,6 @@ def _tasks(prev_metrics: dict[str, Any]) -> dict[str, Any]:
         "brent": lambda: fetch_yahoo_series(
             "BZ=F", "brent", "commodities", "布蘭特原油", "BRENT CRUDE OIL", "燃", "USD", "#00ff9d", decimals=2
         ),
-        "uso": lambda: fetch_yahoo_series(
-            "USO", "uso", "commodities", "USO 原油 ETF", "UNITED STATES OIL FUND", "基", "USD", "#38bdf8", decimals=2
-        ),
         "gold": lambda: fetch_spot_metal(
             "XAU", "GC=F", "gold", "黃金現貨", "SPOT GOLD (XAU/USD)", "金", "USD/oz", "#ffd700", decimals=2
         ),
@@ -1823,18 +2110,30 @@ def _tasks(prev_metrics: dict[str, Any]) -> dict[str, Any]:
 
 def _derived(metrics: dict[str, Any]) -> dict[str, Any]:
     derived: dict[str, Any] = {}
-    if "vix" in metrics and "vix3m" in metrics and metrics["vix"].get("value") and metrics["vix3m"].get("value"):
-        ratio = metrics["vix"]["value"] / metrics["vix3m"]["value"]
-        derived["vix_ratio"] = round(ratio, 3)
-        if ratio >= 1.0:
-            derived["vix_regime"] = "倒掛警戒 (Backwardation)"
-            derived["vix_alert"] = "danger"
-        elif ratio >= 0.90:
-            derived["vix_regime"] = "緊繃觀察 (Elevated)"
-            derived["vix_alert"] = "warn"
+    vix_m = metrics.get("vix") or {}
+    vix3_m = metrics.get("vix3m") or {}
+    if vix_m.get("value") and vix3_m.get("value"):
+        vix_day = str(vix_m.get("as_of") or "")[:10]
+        vix3_day = str(vix3_m.get("as_of") or "")[:10]
+        if vix_day and vix3_day and vix_day == vix3_day:
+            ratio = vix_m["value"] / vix3_m["value"]
+            derived["vix_ratio"] = round(ratio, 3)
+            derived["vix_ratio_mixed_date"] = False
+            if ratio >= 1.0:
+                derived["vix_regime"] = "倒掛警戒 (Backwardation)"
+                derived["vix_alert"] = "danger"
+            elif ratio >= 0.90:
+                derived["vix_regime"] = "緊繃觀察 (Elevated)"
+                derived["vix_alert"] = "warn"
+            else:
+                derived["vix_regime"] = "正價差常態 (Contango)"
+                derived["vix_alert"] = "ok"
         else:
-            derived["vix_regime"] = "正價差常態 (Contango)"
-            derived["vix_alert"] = "ok"
+            derived["vix_ratio"] = None
+            derived["vix_ratio_mixed_date"] = True
+            derived["vix_ratio_dates"] = {"vix": vix_day, "vix3m": vix3_day}
+            derived["vix_regime"] = f"日期不同步 ({vix_day or '?'} vs {vix3_day or '?'})"
+            derived["vix_alert"] = "mixed"
 
     if "brent" in metrics and "wti" in metrics and metrics["brent"].get("value") and metrics["wti"].get("value"):
         derived["brent_wti_spread"] = round(metrics["brent"]["value"] - metrics["wti"]["value"], 2)
@@ -1867,15 +2166,71 @@ def _derived(metrics: dict[str, Any]) -> dict[str, Any]:
     return derived
 
 
-def fetch_metrics(only: list[str] | None = None, previous: dict[str, Any] | None = None) -> dict[str, Any]:
+def _prev_errors(doc: dict[str, Any] | None, order_set: set[str]) -> dict[str, str]:
+    if not isinstance(doc, dict):
+        return {}
+    raw = doc.get("errors")
+    if not isinstance(raw, dict) and isinstance(doc.get("payload"), dict):
+        raw = doc["payload"].get("errors")
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): str(v) for k, v in raw.items() if str(k) in order_set and v}
+
+
+def _record_fetch_failure(
+    metrics: dict[str, Any],
+    errors: dict[str, str],
+    key: str,
+    msg: str,
+    now_iso: str,
+) -> None:
+    errors[key] = msg
+    err_obj = {"at": now_iso, "msg": msg}
+    prev = metrics.get(key)
+    if prev and str(prev.get("status") or "") != "error" and prev.get("value") is not None:
+        if not prev.get("last_ok_at"):
+            prev["last_ok_at"] = prev.get("fetched_at") or prev.get("quote_ts") or now_iso
+        prev["fetch_error"] = err_obj
+    else:
+        metrics[key] = {
+            "key": key,
+            "status": "error",
+            "error": msg,
+            "fetch_error": err_obj,
+            "history": [],
+        }
+
+
+def _run_task_with_retry(fn: Any, deadline: float, retry_delay: float = 1.0) -> Any:
+    try:
+        return fn()
+    except Exception:
+        remaining = deadline - time.monotonic()
+        if remaining <= max(retry_delay + 0.5, 0.2):
+            raise
+        if retry_delay > 0:
+            time.sleep(min(retry_delay, max(0.0, remaining - 0.5)))
+        return fn()
+
+
+def fetch_metrics(
+    only: list[str] | None = None,
+    previous: dict[str, Any] | None = None,
+    *,
+    timeout: float = 150.0,
+    retry_delay: float = 1.0,
+) -> dict[str, Any]:
     """Fetch ``only`` keys (or every key) and merge onto ``previous``.
 
-    A failed key keeps the previous reading byte-for-byte, so a blip cannot
-    publish a status change. ``fetched_keys`` lists the keys that succeeded.
+    A failed key keeps the last good reading and attaches ``fetch_error`` and
+    ``last_ok_at``; ``payload.errors`` persists across runs until a key succeeds.
+    Keys not in ``ORDER`` are dropped when copying ``previous`` forward.
     """
     now = datetime.now(timezone.utc)
+    now_iso = iso_utc(now)
     if previous is None:
         previous = load_cache() or {}
+    order_set = set(ORDER)
     prev_metrics = metrics_of(previous)
     tasks = _tasks(prev_metrics)
     if only is not None:
@@ -1884,28 +2239,47 @@ def fetch_metrics(only: list[str] | None = None, previous: dict[str, Any] | None
 
     metrics: dict[str, Any] = {}
     for key, prev in prev_metrics.items():
-        metrics[key] = copy.deepcopy(prev)
-    errors: dict[str, str] = {}
+        if key in order_set:
+            metrics[key] = copy.deepcopy(prev)
+    errors = _prev_errors(previous, order_set)
     fetched_keys: list[str] = []
 
     if tasks:
-        with ThreadPoolExecutor(max_workers=12) as ex:
-            fut_map = {ex.submit(fn): key for key, fn in tasks.items()}
-            for fut in as_completed(fut_map):
-                key = fut_map[fut]
-                try:
-                    metrics[key] = fut.result()
-                    annotate(metrics[key], now, fetched=True)
-                    fetched_keys.append(key)
-                except Exception as exc:
-                    errors[key] = str(exc)
-                    if key not in metrics:
-                        metrics[key] = {
-                            "key": key,
-                            "status": "error",
-                            "error": str(exc),
-                            "history": [],
-                        }
+        deadline = time.monotonic() + float(timeout)
+        ex = ThreadPoolExecutor(max_workers=12)
+        completed: set[str] = set()
+        try:
+            fut_map = {
+                ex.submit(_run_task_with_retry, fn, deadline, retry_delay): key
+                for key, fn in tasks.items()
+            }
+            try:
+                for fut in as_completed(fut_map, timeout=timeout):
+                    key = fut_map[fut]
+                    completed.add(key)
+                    try:
+                        res = fut.result()
+                        res.pop("fetch_error", None)
+                        res["last_ok_at"] = now_iso
+                        metrics[key] = res
+                        errors.pop(key, None)
+                        annotate(metrics[key], now, fetched=True)
+                        fetched_keys.append(key)
+                    except Exception as exc:
+                        _record_fetch_failure(metrics, errors, key, str(exc), now_iso)
+            except TimeoutError:
+                for fut, key in fut_map.items():
+                    if key in completed:
+                        continue
+                    _record_fetch_failure(
+                        metrics,
+                        errors,
+                        key,
+                        f"fetch timed out after {int(timeout)}s",
+                        now_iso,
+                    )
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
 
     for key, metric in metrics.items():
         if key not in fetched_keys:
@@ -1913,11 +2287,13 @@ def fetch_metrics(only: list[str] | None = None, previous: dict[str, Any] | None
 
     try:
         for key in attach_liquidity(metrics):
+            metrics[key].pop("fetch_error", None)
+            errors.pop(key, None)
             annotate(metrics[key], now, fetched=True)
             if key not in fetched_keys:
                 fetched_keys.append(key)
     except Exception as exc:
-        errors["liq_score"] = str(exc)
+        _record_fetch_failure(metrics, errors, "liq_score", str(exc), now_iso)
 
     now_local = datetime.now(TZ_TAIPEI)
     payload = {

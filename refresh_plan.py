@@ -26,7 +26,8 @@ UTC = timezone.utc
 # GitHub cron is ``*/30 * * * *``. The countdown uses the same grid, so a
 # deploy in the middle of a slot cannot push the next check out by hours.
 POLL_SECONDS = 30 * 60
-LIVE_SNAPSHOT_GAP = timedelta(minutes=50)
+LIVE_SNAPSHOT_GAP = timedelta(minutes=25)
+LIVE_STALE_AGE = timedelta(minutes=90)
 WINDOW_RETRY_GAP = timedelta(minutes=20)
 CATCHUP_GAP = timedelta(hours=2)
 
@@ -66,7 +67,6 @@ ORDER = [
     "sr3",
     "wti",
     "brent",
-    "uso",
     "gold",
     "silver",
     "copper",
@@ -93,7 +93,7 @@ ORDER = [
 @dataclass(frozen=True)
 class Spec:
     cadence: str  # live, daily, weekly, monthly
-    session: str | None = None  # globex, uso, vix, cash
+    session: str | None = None  # globex, vix, cash
     yahoo: str | None = None
     spot: str | None = None
 
@@ -101,7 +101,6 @@ class Spec:
 SPECS: dict[str, Spec] = {
     "wti": Spec("live", "globex", yahoo="CL=F"),
     "brent": Spec("live", "globex", yahoo="BZ=F"),
-    "uso": Spec("live", "uso", yahoo="USO"),
     "gold": Spec("live", "globex", yahoo="GC=F", spot="XAU"),
     "silver": Spec("live", "globex", yahoo="SI=F", spot="XAG"),
     "copper": Spec("live", "globex", yahoo="HG=F", spot="HG"),
@@ -226,10 +225,6 @@ def last_session_close(session: str | None, now: datetime) -> datetime | None:
         if is_trading_day(day) and minutes >= 17 * 60:
             return at(day, 17, 0)
         return at(previous_trading_day(day), 17, 0)
-    if session == "uso":
-        if is_trading_day(day) and minutes >= 20 * 60:
-            return at(day, 20, 0)
-        return at(previous_trading_day(day), 20, 0)
     if session == "vix":
         if is_trading_day(day) and minutes >= 16 * 60 + 15:
             return at(day, 16, 15)
@@ -271,9 +266,6 @@ def session_open(session: str | None, now: datetime) -> bool:
         return True
     if not is_trading_day(et.date()):
         return False
-    if session == "uso":
-        # NYSE Arca regular session plus the usual extended window.
-        return 4 * 60 <= minutes < 20 * 60
     if session == "vix":
         # Cboe disseminates VIX ~03:15–09:15 and 09:30–16:15 ET.
         if 3 * 60 + 15 <= minutes < 9 * 60 + 15:
@@ -357,18 +349,23 @@ def _window(et: datetime, start_min: int, end_min: int, needed_day: date, as_of:
     return as_of < needed_day.isoformat()
 
 
-def _status_us2y(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_us2y(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # Treasury: quotes ~15:30 ET, file usually up by 18:00 ET. Poll from 15:30
     # through 20:00 so an early post is caught; after that, 2h catch-up.
     et = to_et(now)
     as_of = str(metric.get("as_of") or "")
-    guaranteed = _posted_session(et, 18, 0)
-    behind = as_of < guaranteed.isoformat()
+    guaranteed = _posted_session(et, 18, 0).isoformat()
+    behind = as_of < guaranteed
     in_window = _window(et, 15 * 60 + 30, 20 * 60, et.date(), as_of)
+    return behind, in_window, guaranteed
+
+
+def _status_us2y(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_us2y(metric, now)
     return behind, in_window
 
 
-def _status_sofr(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_sofr(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # SOFR for session D is published the next business morning at about 08:00 ET.
     et = to_et(now)
     as_of = str(metric.get("as_of") or "")
@@ -384,10 +381,15 @@ def _status_sofr(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     behind = as_of < guaranteed.isoformat()
     releasing = previous_trading_day(day) if is_trading_day(day) else guaranteed
     in_window = _window(et, 7 * 60 + 50, 11 * 60, releasing, as_of)
+    return behind, in_window, guaranteed.isoformat()
+
+
+def _status_sofr(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_sofr(metric, now)
     return behind, in_window
 
 
-def _status_fed(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_fed(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # EFFR for session D is published the next business morning ~09:00 ET.
     et = to_et(now)
     as_of = str(metric.get("as_of") or "")
@@ -404,27 +406,42 @@ def _status_fed(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     # The print being released this morning is the previous trading day's rate.
     releasing = previous_trading_day(day) if is_trading_day(day) else guaranteed
     in_window = _window(et, 8 * 60 + 50, 11 * 60 + 30, releasing, as_of)
+    return behind, in_window, guaranteed.isoformat()
+
+
+def _status_fed(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_fed(metric, now)
     return behind, in_window
 
 
-def _status_cboe(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_cboe(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # End-of-day equity put/call file. Usually up by ~18:00 ET; poll 17:30–22:00.
     et = to_et(now)
     as_of = str(metric.get("as_of") or "")
-    guaranteed = _posted_session(et, 18, 30)
-    behind = as_of < guaranteed.isoformat()
+    guaranteed = _posted_session(et, 18, 30).isoformat()
+    behind = as_of < guaranteed
     in_window = _window(et, 17 * 60 + 30, 22 * 60, et.date(), as_of)
+    return behind, in_window, guaranteed
+
+
+def _status_cboe(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_cboe(metric, now)
     return behind, in_window
 
 
-def _status_cds(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_cds(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # WorldGovernmentBonds is a daily close series and does not publish a clock.
     # Treat a missing weekday as catch-up after 22:00 ET, and poll 16:00–23:30.
     et = to_et(now)
     as_of = str(metric.get("as_of") or "")[:10]
-    guaranteed = _posted_session(et, 22, 0)
-    behind = as_of < guaranteed.isoformat()
+    guaranteed = _posted_session(et, 22, 0).isoformat()
+    behind = as_of < guaranteed
     in_window = _window(et, 16 * 60, 23 * 60 + 30, et.date(), as_of)
+    return behind, in_window, guaranteed
+
+
+def _status_cds(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_cds(metric, now)
     return behind, in_window
 
 
@@ -440,31 +457,36 @@ def _last_weekday_before(moment: datetime, weekday: int, hour: int, minute: int)
     return candidate
 
 
-def _status_aaii(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_aaii(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # Survey closes Wednesday 23:59 ET. Results are posted Thursday morning.
     # The table dates the row by that Wednesday (observed as_of 2026-12-02).
     # Guaranteed once Thursday 12:00 ET has passed. Window is Thursday 08:00–16:30.
     et = to_et(now)
     as_of = str(metric.get("as_of") or "")
     thursday = _last_weekday_before(now, 3, 12, 0)
-    guaranteed = thursday - timedelta(days=1)
-    behind = as_of < guaranteed.isoformat()
+    guaranteed = (thursday - timedelta(days=1)).isoformat()
+    behind = as_of < guaranteed
     in_window = False
     if et.weekday() == 3 and 8 * 60 <= _minutes(et) <= 16 * 60 + 30:
         this_wed = et.date() - timedelta(days=1)
         in_window = as_of < this_wed.isoformat()
+    return behind, in_window, guaranteed
+
+
+def _status_aaii(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_aaii(metric, now)
     return behind, in_window
 
 
-def _status_naaim(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_naaim(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # Managers report Wednesday's close. The number is released Thursday
     # (about 10:00 ET; holidays can slip to Friday). StockCharts may stamp
     # Thursday or Friday, so the guaranteed minimum is that Wednesday.
     et = to_et(now)
     as_of = str(metric.get("as_of") or "")
     thursday = _last_weekday_before(now, 3, 16, 0)
-    guaranteed = thursday - timedelta(days=1)
-    behind = as_of < guaranteed.isoformat()
+    guaranteed = (thursday - timedelta(days=1)).isoformat()
+    behind = as_of < guaranteed
     in_window = False
     if et.weekday() == 3 and 9 * 60 + 30 <= _minutes(et) <= 16 * 60 + 30:
         this_wed = et.date() - timedelta(days=1)
@@ -472,14 +494,20 @@ def _status_naaim(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     elif et.weekday() == 4 and 9 * 60 + 30 <= _minutes(et) <= 16 * 60 + 30:
         this_wed = et.date() - timedelta(days=2)
         in_window = as_of < this_wed.isoformat()
+    return behind, in_window, guaranteed
+
+
+def _status_naaim(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_naaim(metric, now)
     return behind, in_window
 
 
-def _status_bofa(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_bofa(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # Flow Show is weekly, typically Thursday evening through Friday morning ET.
     # Our feed is a news echo, so a print older than 8 days is catch-up.
     et = to_et(now)
     as_of = str(metric.get("as_of") or "")[:10]
+    expected = (et.date() - timedelta(days=8)).isoformat()
     try:
         age = (et.date() - date.fromisoformat(as_of)).days
     except ValueError:
@@ -491,10 +519,15 @@ def _status_bofa(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     elif et.weekday() == 4 and et.hour < 20:
         thursday = et.date() - timedelta(days=1)
         in_window = as_of < thursday.isoformat()
+    return behind, in_window, expected
+
+
+def _status_bofa(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_bofa(metric, now)
     return behind, in_window
 
 
-def _status_margin(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_margin(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # FINRA publishes month M in the third week of M+1. Guaranteed on day 22.
     # Days 15–25 poll for M (the previous calendar month) on the 2h catch-up.
     et = to_et(now)
@@ -507,10 +540,15 @@ def _status_margin(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     if 15 <= et.day <= 25:
         target = max(target, _shift_month(et.year, et.month, -1))
     behind = ym < target
-    return behind, False
+    return behind, False, target
 
 
-def _status_h41(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _status_margin(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_margin(metric, now)
+    return behind, in_window
+
+
+def _detail_h41(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # H.4.1 (WALCL, reserve balances) is the Wednesday level, released
     # Thursday about 16:15 ET. FRED often follows the same evening.
     et = to_et(now)
@@ -521,10 +559,15 @@ def _status_h41(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     if et.weekday() == 3 and 16 * 60 <= _minutes(et) <= 21 * 60:
         this_wed = (et.date() - timedelta(days=1)).isoformat()
         in_window = as_of < this_wed
+    return behind, in_window, guaranteed
+
+
+def _status_h41(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_h41(metric, now)
     return behind, in_window
 
 
-def _status_nfci(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_nfci(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # Chicago Fed releases NFCI on Wednesday for the week ending the prior Friday.
     et = to_et(now)
     as_of = str(metric.get("as_of") or "")[:10]
@@ -534,15 +577,20 @@ def _status_nfci(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     if et.weekday() == 2 and 8 * 60 + 30 <= _minutes(et) <= 16 * 60:
         this_friday = (et.date() - timedelta(days=5)).isoformat()
         in_window = as_of < this_friday
+    return behind, in_window, guaranteed
+
+
+def _status_nfci(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_nfci(metric, now)
     return behind, in_window
 
 
-def _status_afternoon_daily(
+def _detail_afternoon_daily(
     metric: dict[str, Any],
     now: datetime,
     start_min: int,
     end_min: int,
-) -> tuple[bool, bool]:
+) -> tuple[bool, bool, str]:
     # Yesterday's print is guaranteed by 09:00 ET the next business morning.
     # The afternoon window still tries for today's file when it posts early.
     et = to_et(now)
@@ -555,25 +603,45 @@ def _status_afternoon_daily(
         pub_day = previous_trading_day(day)
     else:
         pub_day = latest_trading_day(day)
-    guaranteed = previous_trading_day(pub_day)
-    behind = as_of < guaranteed.isoformat()
+    guaranteed = previous_trading_day(pub_day).isoformat()
+    behind = as_of < guaranteed
     in_window = _window(et, start_min, end_min, et.date(), as_of)
+    return behind, in_window, guaranteed
+
+
+def _status_afternoon_daily(
+    metric: dict[str, Any],
+    now: datetime,
+    start_min: int,
+    end_min: int,
+) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_afternoon_daily(metric, now, start_min, end_min)
     return behind, in_window
 
 
-def _status_tga(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_tga(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # Daily Treasury Statement, usually late afternoon ET. By the next
     # business morning the prior statement should exist.
-    return _status_afternoon_daily(metric, now, 15 * 60 + 30, 20 * 60 + 30)
+    return _detail_afternoon_daily(metric, now, 15 * 60 + 30, 20 * 60 + 30)
+
+
+def _status_tga(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_tga(metric, now)
+    return behind, in_window
+
+
+def _detail_rrp(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
+    # ON RRP and Standing Repo results are an afternoon print. FRED is often
+    # same-day and otherwise the next morning.
+    return _detail_afternoon_daily(metric, now, 13 * 60, 20 * 60)
 
 
 def _status_rrp(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
-    # ON RRP and Standing Repo results are an afternoon print. FRED is often
-    # same-day and otherwise the next morning.
-    return _status_afternoon_daily(metric, now, 13 * 60, 20 * 60)
+    behind, in_window, _ = _detail_rrp(metric, now)
+    return behind, in_window
 
 
-def _status_hy(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_hy(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # ICE BofA high-yield OAS for session D is usually on FRED the next
     # business morning. Same shape as SOFR, later clock.
     et = to_et(now)
@@ -590,17 +658,47 @@ def _status_hy(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     behind = as_of < guaranteed.isoformat()
     releasing = previous_trading_day(day) if is_trading_day(day) else guaranteed
     in_window = _window(et, 9 * 60 + 30, 14 * 60, releasing, as_of)
+    return behind, in_window, guaranteed.isoformat()
+
+
+def _status_hy(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_hy(metric, now)
     return behind, in_window
 
 
-def _status_insider(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+def _detail_insider(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # GuruFocus labels the series by month. The free headline we can read
     # rolls when the month label changes; intra-month revisions are not polled.
     et = to_et(now)
     ym = str(metric.get("as_of") or "")[:7]
     current = f"{et.year:04d}-{et.month:02d}"
-    return ym < current, False
+    return ym < current, False, current
 
+
+def _status_insider(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_insider(metric, now)
+    return behind, in_window
+
+
+_DETAIL = {
+    "us2y": _detail_us2y,
+    "fed": _detail_fed,
+    "sr3": _detail_sofr,
+    "cboe_pcr": _detail_cboe,
+    "cds": _detail_cds,
+    "aaii": _detail_aaii,
+    "naaim": _detail_naaim,
+    "bofa_bb": _detail_bofa,
+    "margin_debt": _detail_margin,
+    "insider_ratio": _detail_insider,
+    "walcl": _detail_h41,
+    "reserves": _detail_h41,
+    "nfci": _detail_nfci,
+    "tga": _detail_tga,
+    "rrp": _detail_rrp,
+    "srf": _detail_rrp,
+    "hy_oas": _detail_hy,
+}
 
 _STATUS = {
     "us2y": _status_us2y,
@@ -623,6 +721,50 @@ _STATUS = {
 }
 
 
+def lag(key: str, metric: dict[str, Any] | None, now: datetime) -> tuple[bool, str | None]:
+    """Return ``(is_stale, expected_as_of)`` for ``key`` at ``now``.
+
+    Official series reuse each ``_status_*`` ``behind`` flag. Live series are
+    stale when their session is open and ``quote_ts`` is missing or older than
+    90 minutes (or when the session is closed and ``as_of`` is behind the last
+    close date).
+    """
+    spec = SPECS.get(key)
+    if spec is None:
+        return False, None
+    if spec.cadence == "live":
+        if session_open(spec.session, now):
+            expected = to_et(now).date().isoformat()
+            if metric is None or str(metric.get("status") or "") == "error":
+                return True, expected
+            quote_ts = parse_ts(metric.get("quote_ts"))
+            if quote_ts is None or (now - quote_ts) > LIVE_STALE_AGE:
+                return True, expected
+            return False, expected
+        close = last_session_close(spec.session, now)
+        expected = close.date().isoformat() if close is not None else None
+        if metric is None or str(metric.get("status") or "") == "error":
+            return True, expected
+        as_of = str(metric.get("as_of") or "")[:10]
+        if expected and as_of and as_of < expected:
+            return True, expected
+        return False, expected
+
+    detail = _DETAIL.get(key)
+    if detail is not None:
+        behind, _in_window, expected = detail(metric or {}, now)
+        if metric is None or str(metric.get("status") or "") in {"error", "stale"}:
+            return True, expected
+        return behind, expected
+
+    # Derived series (net_liq, liq_score) carry stale_components from their inputs.
+    if metric is None or str(metric.get("status") or "") in {"error", "stale"}:
+        return True, None
+    if metric.get("stale_components"):
+        return True, str(metric.get("expected_as_of") or "") or None
+    return False, None
+
+
 def is_due(key: str, metric: dict[str, Any] | None, now: datetime, state: dict[str, str] | None = None) -> bool:
     spec = SPECS.get(key)
     if spec is None:
@@ -633,6 +775,8 @@ def is_due(key: str, metric: dict[str, Any] | None, now: datetime, state: dict[s
     # of waiting out the 2-hour catch-up that applies to a stale-but-valid print.
     if str(metric.get("status") or "") == "error":
         return True
+    if metric.get("fetch_error"):
+        return not _recent(state, key, now, WINDOW_RETRY_GAP)
     if spec.cadence == "live":
         if session_open(spec.session, now):
             fetched = parse_ts(metric.get("fetched_at"))
@@ -681,7 +825,9 @@ def classify_freshness(key: str, metric: dict[str, Any], now: datetime) -> str:
         return "official"
     quote_ts = parse_ts(metric.get("quote_ts"))
     open_now = session_open(spec.session, now)
-    if open_now and quote_ts is not None and (now - quote_ts) <= timedelta(minutes=20):
+    # Never demote an open-session live quote to last_close by comparing
+    # quote_ts to the build clock; the page's quoteFreshness handles live age.
+    if open_now and (quote_ts is not None or metric.get("freshness") == "live"):
         return "live"
     return "last_close"
 
@@ -699,8 +845,17 @@ def annotate(metric: dict[str, Any], now: datetime, *, fetched: bool = False) ->
     if spec.spot:
         metric["spot_code"] = spec.spot
     metric["freshness"] = classify_freshness(key, metric, now)
+    is_stale, expected_as_of = lag(key, metric, now)
+    metric["stale"] = bool(is_stale)
+    if expected_as_of:
+        metric["expected_as_of"] = expected_as_of
+    else:
+        metric.pop("expected_as_of", None)
     if fetched:
-        metric["fetched_at"] = iso_utc(now)
+        stamp = iso_utc(now)
+        metric["fetched_at"] = stamp
+        if str(metric.get("status") or "") != "error" and not metric.get("fetch_error"):
+            metric["last_ok_at"] = stamp
     return metric
 
 
@@ -708,6 +863,10 @@ def materially_changed(old: dict[str, Any] | None, new: dict[str, Any] | None) -
     if old is None or new is None:
         return old != new
     if str(old.get("as_of") or "") != str(new.get("as_of") or ""):
+        return True
+    if bool(old.get("stale")) != bool(new.get("stale")):
+        return True
+    if bool(old.get("fetch_error")) != bool(new.get("fetch_error")):
         return True
     old_v, new_v = old.get("value"), new.get("value")
     if old_v is None or new_v is None:

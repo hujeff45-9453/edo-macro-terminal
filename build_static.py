@@ -20,6 +20,7 @@ from typing import Any
 
 from data_fetcher import _derived, fetch_metrics
 from refresh_plan import (
+    LIVE_KEYS,
     ORDER,
     POLL_SECONDS,
     clean_refresh_id,
@@ -58,7 +59,7 @@ MANIFEST_JSON = {
     ],
 }
 
-SERVICE_WORKER_JS = """const CACHE_NAME = 'edo-macro-v4';
+SERVICE_WORKER_JS = """const CACHE_NAME = 'edo-macro-v5';
 self.addEventListener('install', (e) => {
   self.skipWaiting();
 });
@@ -173,6 +174,17 @@ def _save_state(path: Path, state: dict[str, str]) -> None:
     path.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _newer_full_refresh(
+    a: dict[str, Any] | None,
+    b: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if not isinstance(a, dict) or not a.get("id"):
+        return copy.deepcopy(b) if isinstance(b, dict) and b.get("id") else None
+    if not isinstance(b, dict) or not b.get("id"):
+        return copy.deepcopy(a)
+    return copy.deepcopy(a if str(a.get("at") or "") >= str(b.get("at") or "") else b)
+
+
 def _rebase(
     local: dict[str, Any],
     remote: dict[str, Any],
@@ -180,28 +192,57 @@ def _rebase(
     fetched: set[str],
     changed: list[str],
     requested_id: str,
+    attempted: set[str] | None = None,
 ) -> dict[str, Any]:
     """Overlay this run onto a data.json that landed while we were fetching."""
+    order_set = set(ORDER)
     merged = copy.deepcopy(remote)
     remote_metrics = merged.setdefault("metrics", {})
+    for obsolete in [k for k in list(remote_metrics) if k not in order_set]:
+        remote_metrics.pop(obsolete, None)
     local_metrics = local.get("metrics") or {}
+    merged["order"] = list(ORDER)
     if mode == "full":
         for key in fetched:
-            if key in local_metrics:
+            if key in local_metrics and key in order_set:
                 remote_metrics[key] = local_metrics[key]
+        for key in (attempted or set()):
+            if key not in fetched and key in local_metrics and key in order_set:
+                if local_metrics[key].get("fetch_error") and key in remote_metrics:
+                    remote_metrics[key]["fetch_error"] = copy.deepcopy(local_metrics[key]["fetch_error"])
         merged["derived"] = _derived(remote_metrics)
         merged["updated_at"] = local.get("updated_at")
         merged["updated_ts"] = local.get("updated_ts")
         merged["refresh_id"] = requested_id or local.get("refresh_id")
         merged["refresh_mode"] = "full"
-        merged["errors"] = local.get("errors") or {}
-        merged["order"] = local.get("order") or list(ORDER)
+        merged["last_full_refresh"] = _newer_full_refresh(
+            local.get("last_full_refresh"),
+            remote.get("last_full_refresh"),
+        )
+        merged["errors"] = {k: v for k, v in (local.get("errors") or {}).items() if k in order_set}
         merged["live_keys"] = local.get("live_keys")
         merged["fomc_decision_dates"] = local.get("fomc_decision_dates")
         return merged
+
     for key in changed:
-        if key in local_metrics:
+        if key in local_metrics and key in order_set:
             remote_metrics[key] = local_metrics[key]
+    merged_errors = {k: v for k, v in (remote.get("errors") or {}).items() if k in order_set}
+    local_errors = local.get("errors") or {}
+    for key in fetched:
+        merged_errors.pop(key, None)
+        if key in remote_metrics:
+            remote_metrics[key].pop("fetch_error", None)
+    for key in (attempted or set()):
+        if key in local_errors and key in order_set:
+            merged_errors[key] = local_errors[key]
+            if key in remote_metrics and key in local_metrics and local_metrics[key].get("fetch_error"):
+                remote_metrics[key]["fetch_error"] = copy.deepcopy(local_metrics[key]["fetch_error"])
+    merged["errors"] = merged_errors
+    merged["last_full_refresh"] = _newer_full_refresh(
+        remote.get("last_full_refresh"),
+        local.get("last_full_refresh"),
+    )
     if changed:
         merged["derived"] = _derived(remote_metrics)
         merged["updated_at"] = local.get("updated_at")
@@ -273,37 +314,58 @@ def build() -> None:
         data = fetch_metrics(None if len(keys) == len(ORDER) else keys, base)
     else:
         data = copy.deepcopy(prev_payload)
+        order_set = set(ORDER)
+        if isinstance(data.get("metrics"), dict):
+            for obsolete in [k for k in list(data["metrics"]) if k not in order_set]:
+                data["metrics"].pop(obsolete, None)
+            data["order"] = list(ORDER)
+            data["live_keys"] = list(LIVE_KEYS)
+            data["derived"] = _derived(data["metrics"])
     fetched = set(data.pop("fetched_keys", []) or [])
     if mode == "full" and len(fetched) < 10:
         raise SystemExit(
             f"Full refresh only received {len(fetched)} of {len(ORDER)} metrics: {data.get('errors')}"
         )
     old_metrics = metrics_of(prev_payload)
-    changed = [key for key in fetched if materially_changed(old_metrics.get(key), (data.get("metrics") or {}).get(key))]
+    new_metrics = data.get("metrics") or {}
+    changed = [key for key in fetched if materially_changed(old_metrics.get(key), new_metrics.get(key))]
+    removed_obsolete = any(key not in set(ORDER) for key in old_metrics)
+    errors_changed = (data.get("errors") or {}) != (prev_payload.get("errors") or {})
+    stale_changed = any(
+        materially_changed(old_metrics.get(key), new_metrics.get(key))
+        for key in ORDER
+        if key in new_metrics and key not in fetched
+    )
     if keys:
         checked = iso_utc(now)
         for key in keys:
             state[key] = checked
         _save_state(state_path, state)
 
-    data_changed = mode == "full" or bool(changed)
+    prev_full = prev_payload.get("last_full_refresh")
+    data_changed = mode == "full" or bool(changed) or errors_changed or stale_changed or removed_obsolete
     if not data_changed and prev_payload:
         data["updated_at"] = prev_payload.get("updated_at", data.get("updated_at"))
         data["updated_ts"] = prev_payload.get("updated_ts", data.get("updated_ts"))
         data["refresh_id"] = prev_payload.get("refresh_id") or f"due-{now.strftime('%Y%m%dT%H%M%SZ')}"
         data["refresh_mode"] = prev_payload.get("refresh_mode") or "due"
+        if prev_full:
+            data["last_full_refresh"] = copy.deepcopy(prev_full)
     elif mode == "full":
         data["refresh_id"] = requested_id or f"full-{now.strftime('%Y%m%dT%H%M%SZ')}"
         data["refresh_mode"] = "full"
+        data["last_full_refresh"] = {"id": data["refresh_id"], "at": iso_utc(now)}
     else:
         data["refresh_id"] = f"due-{now.strftime('%Y%m%dT%H%M%SZ')}"
         data["refresh_mode"] = "due"
+        if prev_full:
+            data["last_full_refresh"] = copy.deepcopy(prev_full)
 
     if on_actions and published_url:
         remote_payload = _payload_of(_download_json(published_url))
         if remote_payload and _stamp(remote_payload) > _stamp(prev_payload) + 0.5:
             print("[BuildStatic] Rebasing onto a newer published data.json")
-            data = _rebase(data, remote_payload, mode, fetched, changed, requested_id)
+            data = _rebase(data, remote_payload, mode, fetched, changed, requested_id, attempted=set(keys))
             if mode != "full":
                 data_changed = data_changed or _stamp(data) > _stamp(prev_payload)
 
@@ -321,6 +383,7 @@ def build() -> None:
         "server_ts": time.time(),
         "refresh_id": data.get("refresh_id"),
         "refresh_mode": data.get("refresh_mode"),
+        "last_full_refresh": data.get("last_full_refresh"),
         "payload": data,
     }
     _write_site(envelope)
