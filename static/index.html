@@ -596,14 +596,13 @@ try {
   .cards-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-auto-rows: minmax(196px, auto);
+    grid-auto-rows: 196px;
     gap: 14px;
   }
 
   .metric-card {
     position: relative;
     height: 100%;
-    min-height: 196px;
     background: var(--bg-panel);
     backdrop-filter: blur(11px);
     border: 1px solid rgba(255, 255, 255, 0.11);
@@ -819,18 +818,95 @@ try {
   .metric-card.is-stress .card-val { color: #ffd0d8; text-shadow: 0 0 12px rgba(255, 34, 68, 0.85); }
   .metric-card.is-spread .sparkline-canvas { height: 42px; }
 
-  /* JMIC 海域威脅等級 — Full-width 1-year step-chart panel */
-  .metric-card.jmic-card {
-    grid-column: 1 / -1;
-    height: auto;
-    min-height: 0;
-    cursor: default;
-    padding: 16px 18px 14px;
-    gap: 12px;
-    overflow: visible;
+  /* JMIC 海域威脅等級 — Compact summary card (uniform grid size) + expandable detail modal */
+  .metric-card.jmic-summary.has-turning {
+    border-color: rgba(0, 255, 157, 0.72);
+    box-shadow: 0 0 14px rgba(0, 255, 157, 0.16);
   }
-  .metric-card.jmic-card:hover {
-    transform: none;
+  .jmic-compact-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  .jmic-compact-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+  .jmic-compact-label {
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .jmic-compact-val {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .jmic-compact-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-weight: 800;
+    font-size: 11px;
+    border: 1px solid var(--lvl-color, #ffb800);
+    color: var(--lvl-color, #ffb800);
+    background: color-mix(in srgb, var(--lvl-color, #ffb800) 14%, rgba(0, 0, 0, 0.4));
+  }
+  .jmic-compact-turning {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(0, 255, 157, 0.18);
+    border: 1px solid #00ff9d;
+    color: #7dffca;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 800;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #jmic-panel {
+    z-index: 55;
+    background: rgba(2, 3, 9, 0.88);
+  }
+  .jmic-panel-shell {
+    width: min(1080px, 96vw);
+    max-width: 100%;
+    max-height: 92vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    box-sizing: border-box;
+    background: #070912;
+    border: 1px solid rgba(255, 107, 53, 0.55);
+    border-radius: 12px;
+    padding: 16px 18px 18px;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.78);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .jmic-panel-shell .card-title-en {
+    white-space: normal;
+  }
+  .jmic-panel-shell * {
+    box-sizing: border-box;
+    min-width: 0;
   }
   .jmic-header {
     display: flex;
@@ -844,6 +920,7 @@ try {
     align-items: center;
     gap: 10px;
     min-width: 0;
+    flex: 1 1 220px;
   }
   .jmic-meta-row {
     display: flex;
@@ -853,6 +930,7 @@ try {
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--text-dim);
+    max-width: 100%;
   }
   .jmic-pill {
     display: inline-flex;
@@ -867,6 +945,7 @@ try {
     background: rgba(255, 255, 255, 0.05);
     color: var(--text-main);
     text-decoration: none;
+    max-width: 100%;
   }
   a.jmic-pill:hover {
     border-color: var(--neon-cyan);
@@ -877,9 +956,8 @@ try {
     background: rgba(255, 184, 0, 0.10);
     color: #ffd370;
     max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    word-break: break-word;
   }
   .jmic-scale-bar {
     display: flex;
@@ -1053,7 +1131,8 @@ try {
     font-size: 10.5px;
     line-height: 1.45;
     color: #eef3ff;
-    white-space: nowrap;
+    white-space: normal;
+    max-width: calc(100% - 12px);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
   }
   .jmic-reason {
@@ -1165,13 +1244,7 @@ try {
     color: var(--text-dim);
     border-top: 1px solid rgba(255, 255, 255, 0.07);
     padding-top: 8px;
-  }
-  @keyframes jmicPulse {
-    0% { box-shadow: 0 0 0 0 rgba(255, 184, 0, 0.65); }
-    100% { box-shadow: 0 0 0 18px rgba(255, 184, 0, 0); }
-  }
-  .jmic-card.jmic-focus-pulse {
-    animation: jmicPulse 0.9s ease-out 2;
+    word-break: break-word;
   }
 
   /* Expanded Stock Window Modal (點擊任一視窗後放大彈出) */
@@ -1446,7 +1519,11 @@ try {
     .header-controls { width: 100%; justify-content: space-between; }
     .cards-grid { grid-template-columns: 1fr; gap: 11px; }
     .jmic-others-grid { grid-template-columns: 1fr; }
-    .jmic-card { padding: 12px; }
+    .jmic-panel-shell { width: 100%; max-height: none; margin: 6px 0 24px; padding: 12px; }
+    .jmic-pinned-box, .jmic-others-section { padding: 10px; }
+    .jmic-watch-note, .jmic-turning-badge, .jmic-level-badge { white-space: normal; max-width: 100%; }
+    .jmic-canvas-wrap { height: 148px; }
+    .jmic-canvas-wrap.combined { height: 164px; }
     .spread-strip { grid-template-columns: repeat(2, 1fr); }
     .liq-chart-grid, .liq-mini-grid { grid-template-columns: 1fr; }
     .liq-panel-shell { width: 100%; max-height: none; margin: 6px 0 24px; }
@@ -1708,6 +1785,26 @@ try {
   [data-theme="sumi"] .modal-top-bar,
   [data-theme="sumi"] .stat-rows,
   [data-theme="sumi"] .footer-bar { border-color: rgba(10, 186, 181, 0.45); }
+  [data-theme="sumi"] .jmic-panel-shell {
+    background: #faf8f2;
+    border: 1px solid #0ABAB5;
+    box-shadow: 0 16px 40px rgba(40, 36, 28, 0.14);
+  }
+  [data-theme="sumi"] #jmic-panel {
+    background: rgba(250, 247, 240, 0.78);
+  }
+  [data-theme="sumi"] .jmic-compact-pill {
+    background: rgba(255, 252, 246, 0.96);
+  }
+  [data-theme="sumi"] .jmic-compact-turning {
+    background: rgba(20, 107, 69, 0.14);
+    border-color: #146b45;
+    color: #146b45;
+  }
+  [data-theme="sumi"] .metric-card.jmic-summary.has-turning {
+    border-color: #146b45;
+    box-shadow: none;
+  }
   [data-theme="sumi"] .jmic-pinned-box,
   [data-theme="sumi"] .jmic-others-section {
     background: rgba(250, 248, 242, 0.92);
@@ -2264,6 +2361,10 @@ try {
     <div class="liq-mini-grid" id="liq-minis"></div>
     <p class="liq-note" id="liq-note"></p>
   </div>
+</div>
+
+<div class="modal-backdrop" id="jmic-panel" onclick="onJmicPanelBackdrop(event)">
+  <div class="jmic-panel-shell" id="jmic-panel-shell"></div>
 </div>
 
 <!-- Expanded Focus Stock Window Modal (點擊卡片後彈出放大檢視) -->
@@ -3472,19 +3573,7 @@ function setCategory(cat) {
 
 function openMetricModal(key) {
   if (key === "jmic") {
-    const el = document.getElementById("jmic-card");
-    if (!el && activeCategory !== "all" && activeCategory !== "commodities") {
-      setCategory("all");
-    }
-    requestAnimationFrame(() => {
-      const target = document.getElementById("jmic-card");
-      if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "center" });
-        target.classList.remove("jmic-focus-pulse");
-        void target.offsetWidth;
-        target.classList.add("jmic-focus-pulse");
-      }
-    });
+    openJmicPanel();
     return;
   }
   selectedKey = key;
@@ -3534,6 +3623,7 @@ function onModalBackdropClick(e) {
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if (modalOpen) closeModal();
+  else if (jmicPanelOpen) closeJmicPanel();
   else if (liqPanelOpen) closeLiqPanel();
 });
 
@@ -3800,6 +3890,9 @@ function renderAll() {
     renderLiquidityPanel();
     requestAnimationFrame(() => drawLiqCharts());
   }
+  if (jmicPanelOpen) {
+    renderJmicPanel();
+  }
   if (modalOpen) {
     renderInspector();
     drawMasterChart();
@@ -3940,6 +4033,24 @@ const JMIC_LEVEL_BY_NUM = Object.fromEntries(JMIC_LEVELS.map(l => [l.num, l]));
 const JMIC_LEVEL_BY_NAME = Object.fromEntries(JMIC_LEVELS.map(l => [l.name, l]));
 let jmicSelectedOthers = null;
 let jmicChartRegistry = [];
+let jmicPanelOpen = false;
+
+function openJmicPanel() {
+  jmicPanelOpen = true;
+  const panel = document.getElementById("jmic-panel");
+  if (panel) panel.classList.add("open");
+  renderJmicPanel();
+}
+
+function closeJmicPanel() {
+  jmicPanelOpen = false;
+  const panel = document.getElementById("jmic-panel");
+  if (panel) panel.classList.remove("open");
+}
+
+function onJmicPanelBackdrop(e) {
+  if (e.target.id === "jmic-panel") closeJmicPanel();
+}
 
 function jmicLevelColor(levelName) {
   const meta = JMIC_LEVEL_BY_NAME[levelName];
@@ -3965,20 +4076,22 @@ function drawJmicStepChart(canvas, tooltipEl, history, seriesDefs, opts) {
   if (!canvas || !Array.isArray(history) || !history.length) return;
   const wrap = canvas.parentElement;
   const rect = wrap.getBoundingClientRect();
-  const W = Math.max(220, Math.floor(rect.width));
+  if (rect.width < 20) return;
+  const W = Math.max(180, Math.floor(rect.width));
   const H = Math.max(120, Math.floor(rect.height));
   const dpr = window.devicePixelRatio || 1;
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  canvas.style.width = W + "px";
-  canvas.style.height = H + "px";
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
 
   const ctx = canvas.getContext("2d");
   ctx.scale(dpr, dpr);
   const sumi = isSumiTheme();
 
-  const padL = W < 360 ? 54 : 74;
-  const padR = 14;
+  const narrow = W < 380;
+  const padL = narrow ? 44 : 74;
+  const padR = 12;
   const padT = 14;
   const padB = 24;
   const plotW = Math.max(60, W - padL - padR);
@@ -4019,8 +4132,8 @@ function drawJmicStepChart(canvas, tooltipEl, history, seriesDefs, opts) {
 
       const ink = chartInk(lv.color);
       ctx.fillStyle = ink;
-      const lbl = W < 360 ? lv.name.slice(0, 4) : lv.name;
-      ctx.fillText(lbl, padL - 7, y);
+      const lbl = narrow ? (lv.name === "Critical" ? "Crit" : lv.name.slice(0, 3)) : lv.name;
+      ctx.fillText(lbl, padL - 6, y);
     }
 
     // X-axis date ticks (up to 5 evenly spaced dates)
@@ -4028,7 +4141,7 @@ function drawJmicStepChart(canvas, tooltipEl, history, seriesDefs, opts) {
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.font = "500 9.5px 'JetBrains Mono', monospace";
-    const tickCount = W < 360 ? 3 : 5;
+    const tickCount = narrow ? 3 : 5;
     for (let i = 0; i < tickCount; i++) {
       const frac = tickCount === 1 ? 0 : i / (tickCount - 1);
       const tTs = minTs + frac * (maxTs - minTs);
@@ -4183,28 +4296,115 @@ function redrawJmicCharts() {
   }
 }
 
-function buildJmicCard(m) {
-  jmicChartRegistry = [];
+function buildJmicSummaryCard(m) {
   const card = document.createElement("div");
   const isWarn = metricIsWarn(m);
+  const hasTurning = Boolean(m.turning_signal);
   card.id = "jmic-card";
-  card.className = "metric-card jmic-card" + (isWarn ? " is-stale" : "");
+  card.className = "metric-card jmic-summary"
+    + (isWarn ? " is-stale" : "")
+    + (hasTurning ? " has-turning" : "");
   card.style.setProperty("--card-color", m.color || "#ff6b35");
+  card.onclick = () => openJmicPanel();
 
   if (m.status === "error" || !Array.isArray(m.areas) || !m.areas.length) {
     const errMsg = (m.fetch_error && m.fetch_error.msg) || m.error || t("unreachable");
     card.innerHTML = `
       <div class="top-glow-line"></div>
       <div class="card-head">
-        <div>
+        <div style="min-width:0">
           <div class="card-title-zh">${esc(metricName(m))}</div>
-          <div class="card-title-en">${esc(metricNameAlt(m))} · ${esc(t("fetchError"))}</div>
+          <div class="card-title-en">${esc(t("fetchError"))}</div>
         </div>
         <div class="card-seal">${esc(m.kanji || "海")}</div>
       </div>
       <div style="color:var(--neon-crimson);font-size:12px;">${esc(errMsg)}</div>
     `;
     return card;
+  }
+
+  const areas = m.areas || [];
+  const hormuz = areas.find(a => a.key === "strait_of_hormuz") || areas[0];
+  const oman = areas.find(a => a.key === "gulf_of_oman") || areas[1];
+  const hormuzColor = hormuz ? jmicLevelColor(hormuz.level) : jmicLevelColor(m.overall_level);
+  const omanColor = oman ? jmicLevelColor(oman.level) : jmicLevelColor(m.overall_level);
+  const hormuzLabel = hormuz ? (lang === "en" ? "Hormuz" : (hormuz.short_zh || hormuz.name_zh)) : t("jmicOverall");
+  const omanLabel = oman ? (lang === "en" ? "Gulf of Oman" : (oman.short_zh || oman.name_zh)) : "";
+
+  const okIso = metricLastOkIso(m);
+  const warnTip = isWarn ? metricWarnTooltip(m) : "";
+  const extraLine = hasTurning
+    ? `<div class="jmic-compact-turning" title="${esc(t("jmicTurningDesc"))}">★ ${esc(t("jmicTurning"))}</div>`
+    : (isWarn && okIso
+      ? `<div class="card-stale-meta" title="${esc(warnTip)}">${esc(t("lastOk"))}: ${esc(fmtDualDateTime(okIso))}</div>`
+      : (isWarn && m.fetch_error && m.fetch_error.msg
+        ? `<div class="card-stale-meta" title="${esc(warnTip)}">${esc(t("fetchError"))}: ${esc(m.fetch_error.msg)}</div>`
+        : ""));
+
+  const footLeft = `#${m.update_number || "?"} · ${t("liqExpand")}`;
+
+  card.innerHTML = `
+    <div class="top-glow-line"></div>
+    <div class="card-head">
+      <div style="min-width:0">
+        <div class="card-title-zh">${esc(metricName(m))}</div>
+        <div class="card-title-en">${esc(metricNameAlt(m))}</div>
+      </div>
+      <div class="card-seal">${esc(m.kanji || "海")}</div>
+    </div>
+    <div class="jmic-compact-rows">
+      ${hormuz ? `<div class="jmic-compact-row">
+        <span class="jmic-compact-label">${esc(hormuzLabel)}</span>
+        <span class="jmic-compact-val">
+          <span class="jmic-compact-pill" style="--lvl-color:${hormuzColor}">${esc(hormuz.level)} ${esc(hormuz.prob)}</span>
+          ${jmicArrowHtml(hormuz)}
+        </span>
+      </div>` : ""}
+      ${oman ? `<div class="jmic-compact-row">
+        <span class="jmic-compact-label">${esc(omanLabel)}</span>
+        <span class="jmic-compact-val">
+          <span class="jmic-compact-pill" style="--lvl-color:${omanColor}">${esc(oman.level)} ${esc(oman.prob)}</span>
+          ${jmicArrowHtml(oman)}
+        </span>
+      </div>` : ""}
+    </div>
+    ${extraLine}
+    <div class="card-foot">
+      <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%" title="${esc(footLeft)}">${esc(footLeft)}</span>
+      <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge("jmic", m)}${isWarn
+        ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>`
+        : `<span>${esc(m.as_of || "")}</span>`}</span>
+    </div>
+  `;
+  return card;
+}
+
+function renderJmicPanel() {
+  const shell = document.getElementById("jmic-panel-shell");
+  if (!shell || !appData) return;
+  const m = (appData.metrics || {}).jmic;
+  if (!m) {
+    closeJmicPanel();
+    return;
+  }
+  jmicChartRegistry = [];
+  const isWarn = metricIsWarn(m);
+  if (m.status === "error" || !Array.isArray(m.areas) || !m.areas.length) {
+    const errMsg = (m.fetch_error && m.fetch_error.msg) || m.error || t("unreachable");
+    shell.innerHTML = `
+      <div class="jmic-header">
+        <div class="jmic-title-group">
+          <div class="card-seal">${esc(m.kanji || "海")}</div>
+          <div style="min-width:0">
+            <div class="card-title-zh">${esc(metricName(m))}</div>
+            <div class="card-title-en">${esc(metricNameAlt(m))} · ${esc(t("fetchError"))}</div>
+          </div>
+        </div>
+        <button type="button" class="liq-close" onclick="closeJmicPanel()">${esc(t("liqClose"))}</button>
+      </div>
+      <div style="color:var(--neon-crimson);font-size:12px;">${esc(errMsg)}</div>
+    `;
+    return;
   }
 
   const areas = m.areas || [];
@@ -4222,7 +4422,6 @@ function buildJmicCard(m) {
   const adHoc = m.latest_ad_hoc;
   const gaps = lang === "en" ? (m.gaps_en || []) : (m.gaps_zh || []);
 
-  // Turning signal banner (Severe -> Substantial on Strait of Hormuz or Gulf of Oman)
   const turningAreas = pinned.filter(a => a.turning_signal);
   const turningBannerHtml = turningAreas.length
     ? `<div class="jmic-turning-banner">
@@ -4322,8 +4521,7 @@ function buildJmicCard(m) {
 
   const coverageTxt = `${t("jmicCoverage")}: ${m.coverage_start || ""} → ${m.as_of || ""} (${m.updates_count || history.length} ${t("jmicIssues")})`;
 
-  card.innerHTML = `
-    <div class="top-glow-line"></div>
+  shell.innerHTML = `
     <div class="jmic-header">
       <div class="jmic-title-group">
         <div class="card-seal">${esc(m.kanji || "海")}</div>
@@ -4332,15 +4530,16 @@ function buildJmicCard(m) {
           <div class="card-title-en">${esc(metricNameAlt(m))} · Update #${esc(m.update_number || "?")} · ${esc(m.as_of || "")}</div>
         </div>
       </div>
-      <div class="jmic-meta-row">
-        <span class="jmic-level-badge sm" style="--lvl-color:${overallColor}">
-          ${esc(t("jmicOverall"))}: ${esc(m.overall_level || "")} (${esc(m.overall_prob || "")})
-        </span>
-        ${m.pdf_url ? `<a class="jmic-pill" href="${esc(m.pdf_url)}" target="_blank" rel="noopener noreferrer">Update #${esc(m.update_number)} PDF ↗</a>` : ""}
-        <a class="jmic-pill" href="${esc(m.page_url || "https://www.ukmto.org/partner-products/jmic-products")}" target="_blank" rel="noopener noreferrer">UKMTO ↗</a>
-        ${freshnessBadge("jmic", m)}
-        ${isWarn ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>` : ""}
-      </div>
+      <button type="button" class="liq-close" id="jmic-close" onclick="closeJmicPanel()">${esc(t("liqClose"))}</button>
+    </div>
+    <div class="jmic-meta-row">
+      <span class="jmic-level-badge sm" style="--lvl-color:${overallColor}">
+        ${esc(t("jmicOverall"))}: ${esc(m.overall_level || "")} (${esc(m.overall_prob || "")})
+      </span>
+      ${m.pdf_url ? `<a class="jmic-pill" href="${esc(m.pdf_url)}" target="_blank" rel="noopener noreferrer">Update #${esc(m.update_number)} PDF ↗</a>` : ""}
+      <a class="jmic-pill" href="${esc(m.page_url || "https://www.ukmto.org/partner-products/jmic-products")}" target="_blank" rel="noopener noreferrer">UKMTO ↗</a>
+      ${freshnessBadge("jmic", m)}
+      ${isWarn ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>` : ""}
     </div>
     ${adHocHtml ? `<div class="jmic-meta-row">${adHocHtml}</div>` : ""}
     ${turningBannerHtml}
@@ -4366,22 +4565,21 @@ function buildJmicCard(m) {
 
   const bindCombined = () => {
     const activeOthers = others.filter(a => jmicSelectedOthers.has(a.key));
-    const c = card.querySelector("#jmic-canvas-others");
-    const tip = card.querySelector("#jmic-tip-others");
+    const c = shell.querySelector("#jmic-canvas-others");
+    const tip = shell.querySelector("#jmic-tip-others");
     const defs = activeOthers.map(a => ({ key: a.key, label: jmicAreaLabel(a), color: a.color }));
-    // Replace previous combined entry in registry
     jmicChartRegistry = jmicChartRegistry.filter(r => r.id !== "others");
     jmicChartRegistry.push({ id: "others", canvas: c, tooltip: tip, history, seriesDefs: defs, opts: { single: false } });
     drawJmicStepChart(c, tip, history, defs, { single: false });
   };
 
   const syncToggleUI = () => {
-    const allBtn = card.querySelector("[data-jmic-all]");
+    const allBtn = shell.querySelector("[data-jmic-all]");
     if (allBtn) allBtn.classList.toggle("active", jmicSelectedOthers.size === others.length);
-    card.querySelectorAll("[data-jmic-area]").forEach(btn => {
+    shell.querySelectorAll("[data-jmic-area]").forEach(btn => {
       btn.classList.toggle("active", jmicSelectedOthers.has(btn.dataset.jmicArea));
     });
-    card.querySelectorAll("[data-jmic-card-toggle]").forEach(el => {
+    shell.querySelectorAll("[data-jmic-card-toggle]").forEach(el => {
       el.classList.toggle("active", jmicSelectedOthers.has(el.dataset.jmicCardToggle));
     });
     bindCombined();
@@ -4396,33 +4594,30 @@ function buildJmicCard(m) {
     syncToggleUI();
   };
 
-  const allToggleBtn = card.querySelector("[data-jmic-all]");
+  const allToggleBtn = shell.querySelector("[data-jmic-all]");
   if (allToggleBtn) {
     allToggleBtn.onclick = () => {
       jmicSelectedOthers = new Set(others.map(a => a.key));
       syncToggleUI();
     };
   }
-  card.querySelectorAll("[data-jmic-area]").forEach(btn => {
+  shell.querySelectorAll("[data-jmic-area]").forEach(btn => {
     btn.onclick = () => toggleKey(btn.dataset.jmicArea);
   });
-  card.querySelectorAll("[data-jmic-card-toggle]").forEach(el => {
+  shell.querySelectorAll("[data-jmic-card-toggle]").forEach(el => {
     el.onclick = () => toggleKey(el.dataset.jmicCardToggle);
   });
 
-  // Schedule chart draws once attached to DOM
   requestAnimationFrame(() => {
     for (const a of pinned) {
-      const c = card.querySelector(`#jmic-canvas-${a.key}`);
-      const tip = card.querySelector(`#jmic-tip-${a.key}`);
+      const c = shell.querySelector(`#jmic-canvas-${a.key}`);
+      const tip = shell.querySelector(`#jmic-tip-${a.key}`);
       const defs = [{ key: a.key, label: jmicAreaLabel(a), color: jmicLevelColor(a.level) }];
       jmicChartRegistry.push({ id: a.key, canvas: c, tooltip: tip, history, seriesDefs: defs, opts: { single: true } });
       drawJmicStepChart(c, tip, history, defs, { single: true });
     }
     bindCombined();
   });
-
-  return card;
 }
 
 function renderCards() {
@@ -4446,7 +4641,7 @@ function renderCards() {
     if (!m) continue;
     if (!showsInCategory(key, m)) continue;
     if (key === "jmic") {
-      grid.appendChild(buildJmicCard(m));
+      grid.appendChild(buildJmicSummaryCard(m));
       continue;
     }
     const card = document.createElement("div");
@@ -5366,7 +5561,7 @@ function drawMasterChart() {
       const m = appData.metrics[k];
       if (m && m.history) drawSparkline(`spark-${k}`, m.history, m.color || "#00f5ff", m.chart_style || "");
     }
-    redrawJmicCharts();
+    if (jmicPanelOpen) redrawJmicCharts();
   });
 })();
 
