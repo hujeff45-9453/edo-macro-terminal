@@ -596,13 +596,14 @@ try {
   .cards-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-auto-rows: 196px;
+    grid-auto-rows: minmax(196px, auto);
     gap: 14px;
   }
 
   .metric-card {
     position: relative;
     height: 100%;
+    min-height: 196px;
     background: var(--bg-panel);
     backdrop-filter: blur(11px);
     border: 1px solid rgba(255, 255, 255, 0.11);
@@ -817,6 +818,361 @@ try {
   }
   .metric-card.is-stress .card-val { color: #ffd0d8; text-shadow: 0 0 12px rgba(255, 34, 68, 0.85); }
   .metric-card.is-spread .sparkline-canvas { height: 42px; }
+
+  /* JMIC 海域威脅等級 — Full-width 1-year step-chart panel */
+  .metric-card.jmic-card {
+    grid-column: 1 / -1;
+    height: auto;
+    min-height: 0;
+    cursor: default;
+    padding: 16px 18px 14px;
+    gap: 12px;
+    overflow: visible;
+  }
+  .metric-card.jmic-card:hover {
+    transform: none;
+  }
+  .jmic-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .jmic-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .jmic-meta-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .jmic-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-main);
+    text-decoration: none;
+  }
+  a.jmic-pill:hover {
+    border-color: var(--neon-cyan);
+    color: var(--neon-cyan);
+  }
+  .jmic-adhoc-pill {
+    border-color: rgba(255, 184, 0, 0.45);
+    background: rgba(255, 184, 0, 0.10);
+    color: #ffd370;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .jmic-scale-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+  }
+  .jmic-scale-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text-dim);
+  }
+  .jmic-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .jmic-turning-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1.5px solid #00ff9d;
+    background: linear-gradient(90deg, rgba(0, 255, 157, 0.16), rgba(255, 184, 0, 0.14));
+    box-shadow: 0 0 18px rgba(0, 255, 157, 0.25);
+    color: #eafff5;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .jmic-turning-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(0, 255, 157, 0.22);
+    border: 1px solid #00ff9d;
+    color: #7dffca;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    box-shadow: 0 0 12px rgba(0, 255, 157, 0.35);
+  }
+  .jmic-watch-note {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-dim);
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px dashed rgba(255, 184, 0, 0.35);
+    background: rgba(255, 184, 0, 0.06);
+  }
+  .jmic-pinned-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .jmic-pinned-box {
+    position: relative;
+    background: rgba(8, 12, 26, 0.68);
+    border: 1.5px solid color-mix(in srgb, var(--area-level-color, #ff6b35) 55%, rgba(255, 255, 255, 0.14));
+    border-radius: 9px;
+    padding: 13px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    box-shadow: 0 0 16px color-mix(in srgb, var(--area-level-color, #ff6b35) 16%, transparent);
+  }
+  .jmic-area-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .jmic-pin-tag {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: rgba(255, 42, 133, 0.18);
+    border: 1px solid rgba(255, 42, 133, 0.55);
+    color: #ff8dc0;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .jmic-area-name {
+    font-size: 15px;
+    font-weight: 800;
+    color: #f6f8ff;
+  }
+  .jmic-area-sub {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .jmic-level-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 800;
+    border: 1px solid var(--lvl-color, #ffb800);
+    color: var(--lvl-color, #ffb800);
+    background: color-mix(in srgb, var(--lvl-color, #ffb800) 14%, rgba(0, 0, 0, 0.45));
+    white-space: nowrap;
+  }
+  .jmic-level-badge.sm {
+    padding: 2px 7px;
+    font-size: 11px;
+  }
+  .jmic-prev-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .jmic-arrow-up { color: var(--neon-crimson); font-weight: 800; }
+  .jmic-arrow-down { color: var(--neon-jade); font-weight: 800; }
+  .jmic-arrow-flat { color: var(--text-dim); font-weight: 700; }
+  .jmic-canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: 158px;
+    background: rgba(3, 5, 14, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 7px;
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+  .jmic-canvas-wrap.combined {
+    height: 174px;
+  }
+  .jmic-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .jmic-tooltip {
+    position: absolute;
+    pointer-events: none;
+    display: none;
+    z-index: 10;
+    background: rgba(5, 8, 22, 0.96);
+    border: 1px solid rgba(0, 245, 255, 0.55);
+    border-radius: 6px;
+    padding: 6px 9px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: #eef3ff;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  }
+  .jmic-reason {
+    font-size: 11.8px;
+    line-height: 1.45;
+    color: #c9d4ee;
+  }
+  .jmic-others-section {
+    background: rgba(7, 10, 22, 0.52);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 9px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .jmic-others-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .jmic-others-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #e4ecff;
+  }
+  .jmic-toggle-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .jmic-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .jmic-toggle-btn.active {
+    border-color: var(--pill-color, var(--neon-cyan));
+    background: color-mix(in srgb, var(--pill-color, #00f5ff) 16%, rgba(0, 0, 0, 0.35));
+    color: #f3f6ff;
+  }
+  .jmic-others-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .jmic-mini-area {
+    padding: 9px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.025);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background 0.16s ease;
+  }
+  .jmic-mini-area.active {
+    border-color: color-mix(in srgb, var(--pill-color, #00f5ff) 48%, rgba(255, 255, 255, 0.12));
+    background: rgba(255, 255, 255, 0.045);
+  }
+  .jmic-mini-area:hover {
+    border-color: var(--pill-color, var(--neon-cyan));
+  }
+  .jmic-mini-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .jmic-mini-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #eef3ff;
+    min-width: 0;
+  }
+  .jmic-mini-reason {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-dim);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .jmic-foot-note {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-dim);
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    padding-top: 8px;
+  }
+  @keyframes jmicPulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 184, 0, 0.65); }
+    100% { box-shadow: 0 0 0 18px rgba(255, 184, 0, 0); }
+  }
+  .jmic-card.jmic-focus-pulse {
+    animation: jmicPulse 0.9s ease-out 2;
+  }
 
   /* Expanded Stock Window Modal (點擊任一視窗後放大彈出) */
   .modal-backdrop {
@@ -1075,6 +1431,8 @@ try {
     .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .modal-body-grid { grid-template-columns: 1fr; }
     .spread-strip { grid-template-columns: repeat(2, 1fr); }
+    .jmic-pinned-grid { grid-template-columns: 1fr; }
+    .jmic-others-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 600px) {
     .terminal-shell {
@@ -1087,6 +1445,8 @@ try {
     .theme-toggle { padding: 4px 8px; font-size: 11.5px; }
     .header-controls { width: 100%; justify-content: space-between; }
     .cards-grid { grid-template-columns: 1fr; gap: 11px; }
+    .jmic-others-grid { grid-template-columns: 1fr; }
+    .jmic-card { padding: 12px; }
     .spread-strip { grid-template-columns: repeat(2, 1fr); }
     .liq-chart-grid, .liq-mini-grid { grid-template-columns: 1fr; }
     .liq-panel-shell { width: 100%; max-height: none; margin: 6px 0 24px; }
@@ -1348,6 +1708,71 @@ try {
   [data-theme="sumi"] .modal-top-bar,
   [data-theme="sumi"] .stat-rows,
   [data-theme="sumi"] .footer-bar { border-color: rgba(10, 186, 181, 0.45); }
+  [data-theme="sumi"] .jmic-pinned-box,
+  [data-theme="sumi"] .jmic-others-section {
+    background: rgba(250, 248, 242, 0.92);
+    border-color: rgba(10, 186, 181, 0.55);
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .jmic-canvas-wrap {
+    background: rgba(255, 253, 248, 0.95);
+    border-color: rgba(10, 186, 181, 0.35);
+  }
+  [data-theme="sumi"] .jmic-area-name,
+  [data-theme="sumi"] .jmic-others-title,
+  [data-theme="sumi"] .jmic-mini-name { color: #161616; }
+  [data-theme="sumi"] .jmic-reason { color: #363636; }
+  [data-theme="sumi"] .jmic-pill,
+  [data-theme="sumi"] .jmic-scale-item,
+  [data-theme="sumi"] .jmic-toggle-btn {
+    background: rgba(250, 250, 247, 0.92);
+    border-color: rgba(10, 186, 181, 0.45);
+    color: #2f2f2f;
+  }
+  [data-theme="sumi"] .jmic-toggle-btn.active {
+    background: rgba(10, 186, 181, 0.15);
+    color: #0e3f3d;
+  }
+  [data-theme="sumi"] .jmic-pin-tag {
+    background: rgba(142, 45, 74, 0.12);
+    border-color: #8e2d4a;
+    color: #8e2d4a;
+  }
+  [data-theme="sumi"] .jmic-level-badge {
+    background: rgba(255, 252, 246, 0.96);
+  }
+  [data-theme="sumi"] .jmic-mini-area {
+    background: rgba(255, 253, 248, 0.9);
+    border-color: rgba(10, 186, 181, 0.25);
+  }
+  [data-theme="sumi"] .jmic-mini-area.active {
+    border-color: rgba(10, 186, 181, 0.72);
+    background: #fffdf8;
+  }
+  [data-theme="sumi"] .jmic-tooltip {
+    background: rgba(250, 248, 242, 0.98);
+    border-color: #0ABAB5;
+    color: #181818;
+    box-shadow: 0 6px 18px rgba(40, 36, 28, 0.14);
+  }
+  [data-theme="sumi"] .jmic-turning-banner {
+    background: rgba(20, 107, 69, 0.12);
+    border-color: #146b45;
+    color: #0e4a30;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .jmic-turning-badge {
+    background: rgba(20, 107, 69, 0.15);
+    border-color: #146b45;
+    color: #146b45;
+    box-shadow: none;
+  }
+  [data-theme="sumi"] .jmic-adhoc-pill {
+    background: rgba(138, 90, 18, 0.10);
+    border-color: #8a5a12;
+    color: #6e450c;
+  }
+  [data-theme="sumi"] .jmic-foot-note { border-color: rgba(10, 186, 181, 0.35); }
   [data-theme="sumi"] .chart-kanji {
     color: #1a1a1a;
     border-color: #0ABAB5;
@@ -1817,7 +2242,7 @@ try {
 
   <footer class="footer-bar">
     <span data-i18n="footer">市場指標 // MACRO TERMINAL — 即時報價按一下更新；官方序列在來源公布後檢查</span>
-    <span id="footer-status">SOURCES: WGB · UST · NY FED · FRED · DTS · YAHOO · CME · GOLD-API · AAII · CBOE · STOCKCHARTS · FINRA · GURUFOCUS · BOFA</span>
+    <span id="footer-status">SOURCES: WGB · UST · NY FED · FRED · DTS · YAHOO · CME · GOLD-API · UKMTO/JMIC · AAII · CBOE · STOCKCHARTS · FINRA · GURUFOCUS · BOFA</span>
   </footer>
 </div>
 
@@ -2001,7 +2426,20 @@ const UI = {
     copper: "銅價 HG",
     bull: "看多 Bullish",
     bear: "看空 Bearish",
-    spread: "多空差 Spread"
+    spread: "多空差 Spread",
+    jmicPinned: "置頂海域",
+    jmicTurning: "轉折訊號：降至 Substantial",
+    jmicTurningDesc: "荷莫茲／阿曼灣由 Severe 降至 Substantial，戰爭險費率鬆動關鍵訊號",
+    jmicWatch: "轉折監測：Severe → Substantial（戰爭險鬆動門檻）",
+    jmicOtherTitle: "其他 7 大海域 1 年階梯走勢（點擊切換顯示）",
+    jmicShowAll: "全部顯示",
+    jmicPrev: "前次",
+    jmicAdHoc: "臨時通告",
+    jmicOverall: "區域總評",
+    jmicCoverage: "歷史覆蓋",
+    jmicIssues: "期",
+    jmicNoReason: "最新報告未單列補充說明。",
+    jmicChartRange: "近 1 年威脅等級走勢（Low → Critical）"
   },
   en: {
     docTitle: "Market Indicators // MACRO TERMINAL",
@@ -2094,7 +2532,20 @@ const UI = {
     copper: "Copper HG",
     bull: "Bullish",
     bear: "Bearish",
-    spread: "Bull-bear spread"
+    spread: "Bull-bear spread",
+    jmicPinned: "PINNED",
+    jmicTurning: "Turning signal: downgraded to Substantial",
+    jmicTurningDesc: "Hormuz / Gulf of Oman moved from Severe to Substantial — key war-risk insurance easing signal",
+    jmicWatch: "Watch: Severe → Substantial (war-risk easing trigger)",
+    jmicOtherTitle: "Other 7 maritime areas — 1Y step chart (click to toggle)",
+    jmicShowAll: "Show all",
+    jmicPrev: "Prev",
+    jmicAdHoc: "Ad-hoc",
+    jmicOverall: "Regional",
+    jmicCoverage: "History",
+    jmicIssues: "updates",
+    jmicNoReason: "No area-specific note in the latest update.",
+    jmicChartRange: "1Y threat level trajectory (Low → Critical)"
   }
 };
 
@@ -2150,6 +2601,10 @@ const METRIC_NOTES = {
   copper: {
     zh: "銅價現貨 (HG/USD) 素有「銅博士」之稱，是全球製造業景氣、電網擴建與 AI 資料中心電力基礎建設的領先指標。",
     en: "Spot copper (HG/USD), “Dr. Copper,” leads global manufacturing, grid buildout, and the power infrastructure behind AI data centers."
+  },
+  jmic: {
+    zh: "英國海事貿易行動辦公室 (UKMTO) 聯合海事資訊中心 (JMIC) 發布之各海域威脅等級（Low <10% 至 Critical >90%）。荷莫茲海峽與阿曼灣為油運戰爭險定價核心；由 Severe 降至 Substantial 為關鍵轉折訊號。",
+    en: "Joint Maritime Information Center (JMIC) threat levels published via UKMTO (Low <10% to Critical >90%). Strait of Hormuz and Gulf of Oman anchor war-risk insurance pricing; a downgrade from Severe to Substantial is the key easing signal."
   },
   aaii: {
     zh: "AAII 美國散戶情緒調查每週公布看多 (Bullish)、中立、看空 (Bearish) 比例。常作為反向指標：多空差極端負值常出現在波段底部，極端正值則需警戒過熱。",
@@ -3016,6 +3471,22 @@ function setCategory(cat) {
 }
 
 function openMetricModal(key) {
+  if (key === "jmic") {
+    const el = document.getElementById("jmic-card");
+    if (!el && activeCategory !== "all" && activeCategory !== "commodities") {
+      setCategory("all");
+    }
+    requestAnimationFrame(() => {
+      const target = document.getElementById("jmic-card");
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.classList.remove("jmic-focus-pulse");
+        void target.offsetWidth;
+        target.classList.add("jmic-focus-pulse");
+      }
+    });
+    return;
+  }
   selectedKey = key;
   chartMode = key === "aaii" ? "aaii" : "single";
   // Monthly / weekly series look best in ALL range immediately
@@ -3458,6 +3929,502 @@ function renderInspector() {
   document.getElementById("insp-note").textContent = note;
 }
 
+const JMIC_LEVELS = [
+  { num: 1, name: "Low", prob: "<10%", color: "#00ff9d" },
+  { num: 2, name: "Moderate", prob: "<25%", color: "#38bdf8" },
+  { num: 3, name: "Substantial", prob: "~50%", color: "#ffb800" },
+  { num: 4, name: "Severe", prob: "~75%", color: "#ff6b35" },
+  { num: 5, name: "Critical", prob: ">90%", color: "#ff2244" }
+];
+const JMIC_LEVEL_BY_NUM = Object.fromEntries(JMIC_LEVELS.map(l => [l.num, l]));
+const JMIC_LEVEL_BY_NAME = Object.fromEntries(JMIC_LEVELS.map(l => [l.name, l]));
+let jmicSelectedOthers = null;
+let jmicChartRegistry = [];
+
+function jmicLevelColor(levelName) {
+  const meta = JMIC_LEVEL_BY_NAME[levelName];
+  return chartInk(meta ? meta.color : "#8b95b5");
+}
+
+function jmicAreaLabel(area) {
+  return lang === "en" ? (area.name_en || area.key) : (area.name_zh || area.name_en || area.key);
+}
+
+function jmicAreaAlt(area) {
+  return lang === "en" ? (area.name_zh || "") : (area.name_en || "");
+}
+
+function jmicArrowHtml(area) {
+  const ch = area.change || "unknown";
+  const cls = ch === "up" ? "jmic-arrow-up" : (ch === "down" ? "jmic-arrow-down" : "jmic-arrow-flat");
+  const arrow = area.arrow || "—";
+  return `<span class="${cls}">${esc(arrow)}</span>`;
+}
+
+function drawJmicStepChart(canvas, tooltipEl, history, seriesDefs, opts) {
+  if (!canvas || !Array.isArray(history) || !history.length) return;
+  const wrap = canvas.parentElement;
+  const rect = wrap.getBoundingClientRect();
+  const W = Math.max(220, Math.floor(rect.width));
+  const H = Math.max(120, Math.floor(rect.height));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const sumi = isSumiTheme();
+
+  const padL = W < 360 ? 54 : 74;
+  const padR = 14;
+  const padT = 14;
+  const padB = 24;
+  const plotW = Math.max(60, W - padL - padR);
+  const plotH = Math.max(60, H - padT - padB);
+
+  const parsedPts = history
+    .map(p => ({ ...p, ts: Date.parse(String(p.date || "") + "T00:00:00Z") }))
+    .filter(p => Number.isFinite(p.ts));
+  if (!parsedPts.length) return;
+
+  const minTs = parsedPts[0].ts;
+  const maxTs = Math.max(parsedPts[parsedPts.length - 1].ts, minTs + 86400000);
+  const xForTs = ts => padL + ((ts - minTs) / (maxTs - minTs)) * plotW;
+  const yForLvl = lvlNum => padT + ((5 - lvlNum) / 4) * plotH;
+
+  const renderBase = (hoverPt) => {
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle horizontal level gridlines & Y-axis labels (Low..Critical)
+    ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const lv of JMIC_LEVELS) {
+      const y = yForLvl(lv.num);
+      ctx.strokeStyle = sumi ? "rgba(26,26,26,0.10)" : "rgba(255,255,255,0.08)";
+      ctx.lineWidth = lv.num === 3 ? 1.15 : 0.8;
+      if (lv.num === 3 && opts && opts.single) {
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = sumi ? "rgba(138,90,18,0.45)" : "rgba(255,184,0,0.34)";
+      } else {
+        ctx.setLineDash([]);
+      }
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(W - padR, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const ink = chartInk(lv.color);
+      ctx.fillStyle = ink;
+      const lbl = W < 360 ? lv.name.slice(0, 4) : lv.name;
+      ctx.fillText(lbl, padL - 7, y);
+    }
+
+    // X-axis date ticks (up to 5 evenly spaced dates)
+    ctx.fillStyle = sumi ? "#606060" : "#8b95b5";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.font = "500 9.5px 'JetBrains Mono', monospace";
+    const tickCount = W < 360 ? 3 : 5;
+    for (let i = 0; i < tickCount; i++) {
+      const frac = tickCount === 1 ? 0 : i / (tickCount - 1);
+      const tTs = minTs + frac * (maxTs - minTs);
+      const d = new Date(tTs);
+      const label = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+      const tx = xForTs(tTs);
+      const clampedX = Math.max(padL + 22, Math.min(W - padR - 22, tx));
+      ctx.fillText(label, clampedX, H - padB + 6);
+    }
+
+    // Draw step series
+    const activeCount = seriesDefs.length;
+    seriesDefs.forEach((sdef, sIdx) => {
+      const pts = [];
+      for (const p of parsedPts) {
+        const lvl = p.levels && p.levels[sdef.key];
+        if (lvl !== undefined && lvl !== null) {
+          pts.push({ ts: p.ts, date: p.date, update_number: p.update_number, lvl: Number(lvl) });
+        }
+      }
+      if (!pts.length) return;
+      const ink = chartInk(sdef.color || "#00f5ff");
+      // Tiny visual offset only when multiple series are overlaid so coincident lines remain legible
+      const yOff = activeCount > 1 ? (sIdx - (activeCount - 1) / 2) * 1.8 : 0;
+
+      if (opts && opts.single) {
+        const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+        grad.addColorStop(0, sumi ? "rgba(10,186,181,0.18)" : "rgba(255,107,53,0.22)");
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.beginPath();
+        ctx.moveTo(xForTs(pts[0].ts), padT + plotH);
+        let prevY = yForLvl(pts[0].lvl) + yOff;
+        ctx.lineTo(xForTs(pts[0].ts), prevY);
+        for (let i = 1; i < pts.length; i++) {
+          const x = xForTs(pts[i].ts);
+          const y = yForLvl(pts[i].lvl) + yOff;
+          ctx.lineTo(x, prevY);
+          ctx.lineTo(x, y);
+          prevY = y;
+        }
+        ctx.lineTo(xForTs(pts[pts.length - 1].ts), padT + plotH);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      let prevY = yForLvl(pts[0].lvl) + yOff;
+      ctx.moveTo(xForTs(pts[0].ts), prevY);
+      for (let i = 1; i < pts.length; i++) {
+        const x = xForTs(pts[i].ts);
+        const y = yForLvl(pts[i].lvl) + yOff;
+        ctx.lineTo(x, prevY);
+        ctx.lineTo(x, y);
+        prevY = y;
+      }
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = (opts && opts.single) ? 2.4 : 1.9;
+      ctx.lineJoin = "miter";
+      ctx.stroke();
+
+      // Current endpoint dot
+      const last = pts[pts.length - 1];
+      ctx.beginPath();
+      ctx.arc(xForTs(last.ts), yForLvl(last.lvl) + yOff, (opts && opts.single) ? 3.8 : 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = ink;
+      ctx.fill();
+    });
+
+    // Hover crosshair + dots
+    if (hoverPt) {
+      const hx = xForTs(hoverPt.ts);
+      ctx.strokeStyle = sumi ? "rgba(10,186,181,0.75)" : "rgba(0,245,255,0.65)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(hx, padT);
+      ctx.lineTo(hx, padT + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      seriesDefs.forEach((sdef, sIdx) => {
+        const lvl = hoverPt.levels && hoverPt.levels[sdef.key];
+        if (lvl === undefined || lvl === null) return;
+        const yOff = activeCount > 1 ? (sIdx - (activeCount - 1) / 2) * 1.8 : 0;
+        const hy = yForLvl(Number(lvl)) + yOff;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = chartInk(sdef.color || "#00f5ff");
+        ctx.fill();
+        ctx.strokeStyle = sumi ? "#fffdf8" : "#030308";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      });
+    }
+  };
+
+  renderBase(null);
+
+  const onMove = (clientX) => {
+    const r = canvas.getBoundingClientRect();
+    const mx = clientX - r.left;
+    if (mx < padL - 6 || mx > W - padR + 6) {
+      if (tooltipEl) tooltipEl.style.display = "none";
+      renderBase(null);
+      return;
+    }
+    const targetTs = minTs + ((mx - padL) / plotW) * (maxTs - minTs);
+    let best = parsedPts[0];
+    let bestDist = Infinity;
+    for (const p of parsedPts) {
+      const dist = Math.abs(p.ts - targetTs);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = p;
+      }
+    }
+    renderBase(best);
+    if (!tooltipEl) return;
+    const rows = [`<div style="font-weight:700;margin-bottom:2px">Update #${esc(best.update_number)} · ${esc(best.date)}</div>`];
+    for (const sdef of seriesDefs) {
+      const lvlNum = best.levels && best.levels[sdef.key];
+      const lv = lvlNum ? JMIC_LEVEL_BY_NUM[Number(lvlNum)] : null;
+      const dot = `<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${chartInk(sdef.color || "#00f5ff")};margin-right:5px"></span>`;
+      const valTxt = lv ? `${lv.name} (${lv.prob})` : "—";
+      rows.push(`<div>${dot}${esc(sdef.label)}: <strong>${esc(valTxt)}</strong></div>`);
+    }
+    tooltipEl.innerHTML = rows.join("");
+    tooltipEl.style.display = "block";
+    const tx = xForTs(best.ts);
+    const tipW = tooltipEl.offsetWidth || 160;
+    const left = tx + 12 + tipW > W - 6 ? Math.max(6, tx - tipW - 12) : tx + 12;
+    tooltipEl.style.left = left + "px";
+    tooltipEl.style.top = "10px";
+  };
+
+  const onLeave = () => {
+    if (tooltipEl) tooltipEl.style.display = "none";
+    renderBase(null);
+  };
+
+  canvas.onmousemove = e => onMove(e.clientX);
+  canvas.onmouseleave = onLeave;
+  canvas.ontouchstart = e => { if (e.touches && e.touches[0]) onMove(e.touches[0].clientX); };
+  canvas.ontouchmove = e => { if (e.touches && e.touches[0]) onMove(e.touches[0].clientX); };
+  canvas.ontouchend = onLeave;
+}
+
+function redrawJmicCharts() {
+  for (const entry of jmicChartRegistry) {
+    drawJmicStepChart(entry.canvas, entry.tooltip, entry.history, entry.seriesDefs, entry.opts);
+  }
+}
+
+function buildJmicCard(m) {
+  jmicChartRegistry = [];
+  const card = document.createElement("div");
+  const isWarn = metricIsWarn(m);
+  card.id = "jmic-card";
+  card.className = "metric-card jmic-card" + (isWarn ? " is-stale" : "");
+  card.style.setProperty("--card-color", m.color || "#ff6b35");
+
+  if (m.status === "error" || !Array.isArray(m.areas) || !m.areas.length) {
+    const errMsg = (m.fetch_error && m.fetch_error.msg) || m.error || t("unreachable");
+    card.innerHTML = `
+      <div class="top-glow-line"></div>
+      <div class="card-head">
+        <div>
+          <div class="card-title-zh">${esc(metricName(m))}</div>
+          <div class="card-title-en">${esc(metricNameAlt(m))} · ${esc(t("fetchError"))}</div>
+        </div>
+        <div class="card-seal">${esc(m.kanji || "海")}</div>
+      </div>
+      <div style="color:var(--neon-crimson);font-size:12px;">${esc(errMsg)}</div>
+    `;
+    return card;
+  }
+
+  const areas = m.areas || [];
+  const pinned = areas.filter(a => a.pinned);
+  const others = areas.filter(a => !a.pinned);
+  const history = Array.isArray(m.history) ? m.history : [];
+
+  if (!jmicSelectedOthers) {
+    jmicSelectedOthers = new Set(others.map(a => a.key));
+  }
+
+  const overallColor = jmicLevelColor(m.overall_level);
+  const okIso = metricLastOkIso(m);
+  const warnTip = isWarn ? metricWarnTooltip(m) : "";
+  const adHoc = m.latest_ad_hoc;
+  const gaps = lang === "en" ? (m.gaps_en || []) : (m.gaps_zh || []);
+
+  // Turning signal banner (Severe -> Substantial on Strait of Hormuz or Gulf of Oman)
+  const turningAreas = pinned.filter(a => a.turning_signal);
+  const turningBannerHtml = turningAreas.length
+    ? `<div class="jmic-turning-banner">
+         <span class="jmic-turning-badge">★ ${esc(t("jmicTurning"))}</span>
+         <span>${esc(turningAreas.map(jmicAreaLabel).join(" / "))} — ${esc(t("jmicTurningDesc"))}</span>
+       </div>`
+    : "";
+
+  const scaleHtml = JMIC_LEVELS.map(lv => `
+    <span class="jmic-scale-item">
+      <span class="jmic-dot" style="background:${chartInk(lv.color)}"></span>
+      <strong style="color:${chartInk(lv.color)}">${lv.name}</strong>
+      <span>${lv.prob}</span>
+    </span>
+  `).join("");
+
+  const pinnedHtml = pinned.map(a => {
+    const lvlColor = jmicLevelColor(a.level);
+    const prevTxt = a.prev_level && a.prev_level !== "Unknown"
+      ? `${esc(t("jmicPrev"))}: ${esc(a.prev_level)} ${jmicArrowHtml(a)} ${esc(a.level)}`
+      : `${esc(a.level)}`;
+    const turnBadge = a.turning_signal
+      ? `<span class="jmic-turning-badge">★ ${esc(t("jmicTurning"))}</span>`
+      : "";
+    return `
+      <div class="jmic-pinned-box" style="--area-level-color:${lvlColor}">
+        <div class="jmic-area-head">
+          <div style="min-width:0">
+            <div class="jmic-area-name">
+              <span class="jmic-pin-tag">${esc(t("jmicPinned"))}</span>${esc(jmicAreaLabel(a))}
+            </div>
+            <div class="jmic-area-sub">${esc(jmicAreaAlt(a))} · ${esc(t("jmicChartRange"))}</div>
+          </div>
+          <span class="jmic-level-badge" style="--lvl-color:${lvlColor}">
+            ${esc(a.level)} <span>(${esc(a.prob)})</span>
+          </span>
+        </div>
+        <div class="jmic-prev-row">
+          <span>${prevTxt}</span>
+          ${turnBadge || `<span class="jmic-watch-note">${esc(t("jmicWatch"))}</span>`}
+        </div>
+        <div class="jmic-canvas-wrap">
+          <canvas class="jmic-canvas" id="jmic-canvas-${esc(a.key)}"></canvas>
+          <div class="jmic-tooltip" id="jmic-tip-${esc(a.key)}"></div>
+        </div>
+        <div class="jmic-reason">${esc(a.reason || t("jmicNoReason"))}</div>
+      </div>
+    `;
+  }).join("");
+
+  const toggleButtonsHtml = [
+    `<button type="button" class="jmic-toggle-btn ${jmicSelectedOthers.size === others.length ? "active" : ""}" data-jmic-all="1">${esc(t("jmicShowAll"))}</button>`,
+    ...others.map(a => {
+      const active = jmicSelectedOthers.has(a.key);
+      const pillColor = chartInk(a.color);
+      return `<button type="button" class="jmic-toggle-btn ${active ? "active" : ""}" data-jmic-area="${esc(a.key)}" style="--pill-color:${pillColor}">
+        <span class="jmic-dot" style="background:${pillColor}"></span>${esc(lang === "en" ? a.name_en : (a.short_zh || a.name_zh))}
+      </button>`;
+    })
+  ].join("");
+
+  const otherCardsHtml = others.map(a => {
+    const active = jmicSelectedOthers.has(a.key);
+    const pillColor = chartInk(a.color);
+    const lvlColor = jmicLevelColor(a.level);
+    return `
+      <div class="jmic-mini-area ${active ? "active" : ""}" data-jmic-card-toggle="${esc(a.key)}" style="--pill-color:${pillColor}">
+        <div class="jmic-mini-top">
+          <span class="jmic-mini-name">
+            <span class="jmic-dot" style="background:${pillColor}"></span>
+            <span>${esc(jmicAreaLabel(a))}</span>
+          </span>
+          <span class="jmic-level-badge sm" style="--lvl-color:${lvlColor}">
+            ${esc(a.level)} ${esc(a.prob)}
+          </span>
+        </div>
+        <div class="jmic-prev-row" style="font-size:10.5px">
+          <span>${esc(t("jmicPrev"))} ${esc(a.prev_level)} ${jmicArrowHtml(a)} ${esc(a.level)}</span>
+          <span style="opacity:0.75">${esc(a.jmic_name || "")}</span>
+        </div>
+        <div class="jmic-mini-reason" title="${esc(a.reason || "")}">${esc(a.reason || t("jmicNoReason"))}</div>
+      </div>
+    `;
+  }).join("");
+
+  const staleMetaHtml = isWarn && okIso
+    ? `<div class="card-stale-meta" title="${esc(warnTip)}">${esc(t("lastOk"))}: ${esc(fmtDualDateTime(okIso))}${m.fetch_error && m.fetch_error.msg ? " · " + esc(m.fetch_error.msg) : ""}</div>`
+    : (isWarn && m.fetch_error && m.fetch_error.msg
+      ? `<div class="card-stale-meta" title="${esc(warnTip)}">${esc(t("fetchError"))}: ${esc(m.fetch_error.msg)}</div>`
+      : "");
+
+  const adHocHtml = adHoc && adHoc.reference
+    ? `<a class="jmic-pill jmic-adhoc-pill" href="${esc(adHoc.pdf_url || m.page_url || "#")}" target="_blank" rel="noopener noreferrer" title="${esc(adHoc.reference)}">
+         ${esc(t("jmicAdHoc"))}: ${esc(adHoc.reference)} (${esc(adHoc.date || "")}) ↗
+       </a>`
+    : "";
+
+  const coverageTxt = `${t("jmicCoverage")}: ${m.coverage_start || ""} → ${m.as_of || ""} (${m.updates_count || history.length} ${t("jmicIssues")})`;
+
+  card.innerHTML = `
+    <div class="top-glow-line"></div>
+    <div class="jmic-header">
+      <div class="jmic-title-group">
+        <div class="card-seal">${esc(m.kanji || "海")}</div>
+        <div style="min-width:0">
+          <div class="card-title-zh">${esc(metricName(m))}</div>
+          <div class="card-title-en">${esc(metricNameAlt(m))} · Update #${esc(m.update_number || "?")} · ${esc(m.as_of || "")}</div>
+        </div>
+      </div>
+      <div class="jmic-meta-row">
+        <span class="jmic-level-badge sm" style="--lvl-color:${overallColor}">
+          ${esc(t("jmicOverall"))}: ${esc(m.overall_level || "")} (${esc(m.overall_prob || "")})
+        </span>
+        ${m.pdf_url ? `<a class="jmic-pill" href="${esc(m.pdf_url)}" target="_blank" rel="noopener noreferrer">Update #${esc(m.update_number)} PDF ↗</a>` : ""}
+        <a class="jmic-pill" href="${esc(m.page_url || "https://www.ukmto.org/partner-products/jmic-products")}" target="_blank" rel="noopener noreferrer">UKMTO ↗</a>
+        ${freshnessBadge("jmic", m)}
+        ${isWarn ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>` : ""}
+      </div>
+    </div>
+    ${adHocHtml ? `<div class="jmic-meta-row">${adHocHtml}</div>` : ""}
+    ${turningBannerHtml}
+    <div class="jmic-scale-bar">${scaleHtml}</div>
+    <div class="jmic-pinned-grid">${pinnedHtml}</div>
+    <div class="jmic-others-section">
+      <div class="jmic-others-head">
+        <div class="jmic-others-title">${esc(t("jmicOtherTitle"))}</div>
+        <div class="jmic-toggle-bar">${toggleButtonsHtml}</div>
+      </div>
+      <div class="jmic-canvas-wrap combined">
+        <canvas class="jmic-canvas" id="jmic-canvas-others"></canvas>
+        <div class="jmic-tooltip" id="jmic-tip-others"></div>
+      </div>
+      <div class="jmic-others-grid">${otherCardsHtml}</div>
+    </div>
+    ${staleMetaHtml}
+    <div class="jmic-foot-note">
+      <span>${esc(coverageTxt)}</span>
+      <span>${esc(gaps.join(" "))}</span>
+    </div>
+  `;
+
+  const bindCombined = () => {
+    const activeOthers = others.filter(a => jmicSelectedOthers.has(a.key));
+    const c = card.querySelector("#jmic-canvas-others");
+    const tip = card.querySelector("#jmic-tip-others");
+    const defs = activeOthers.map(a => ({ key: a.key, label: jmicAreaLabel(a), color: a.color }));
+    // Replace previous combined entry in registry
+    jmicChartRegistry = jmicChartRegistry.filter(r => r.id !== "others");
+    jmicChartRegistry.push({ id: "others", canvas: c, tooltip: tip, history, seriesDefs: defs, opts: { single: false } });
+    drawJmicStepChart(c, tip, history, defs, { single: false });
+  };
+
+  const syncToggleUI = () => {
+    const allBtn = card.querySelector("[data-jmic-all]");
+    if (allBtn) allBtn.classList.toggle("active", jmicSelectedOthers.size === others.length);
+    card.querySelectorAll("[data-jmic-area]").forEach(btn => {
+      btn.classList.toggle("active", jmicSelectedOthers.has(btn.dataset.jmicArea));
+    });
+    card.querySelectorAll("[data-jmic-card-toggle]").forEach(el => {
+      el.classList.toggle("active", jmicSelectedOthers.has(el.dataset.jmicCardToggle));
+    });
+    bindCombined();
+  };
+
+  const toggleKey = (areaKey) => {
+    if (jmicSelectedOthers.has(areaKey)) {
+      if (jmicSelectedOthers.size > 1) jmicSelectedOthers.delete(areaKey);
+    } else {
+      jmicSelectedOthers.add(areaKey);
+    }
+    syncToggleUI();
+  };
+
+  const allToggleBtn = card.querySelector("[data-jmic-all]");
+  if (allToggleBtn) {
+    allToggleBtn.onclick = () => {
+      jmicSelectedOthers = new Set(others.map(a => a.key));
+      syncToggleUI();
+    };
+  }
+  card.querySelectorAll("[data-jmic-area]").forEach(btn => {
+    btn.onclick = () => toggleKey(btn.dataset.jmicArea);
+  });
+  card.querySelectorAll("[data-jmic-card-toggle]").forEach(el => {
+    el.onclick = () => toggleKey(el.dataset.jmicCardToggle);
+  });
+
+  // Schedule chart draws once attached to DOM
+  requestAnimationFrame(() => {
+    for (const a of pinned) {
+      const c = card.querySelector(`#jmic-canvas-${a.key}`);
+      const tip = card.querySelector(`#jmic-tip-${a.key}`);
+      const defs = [{ key: a.key, label: jmicAreaLabel(a), color: jmicLevelColor(a.level) }];
+      jmicChartRegistry.push({ id: a.key, canvas: c, tooltip: tip, history, seriesDefs: defs, opts: { single: true } });
+      drawJmicStepChart(c, tip, history, defs, { single: true });
+    }
+    bindCombined();
+  });
+
+  return card;
+}
+
 function renderCards() {
   const grid = document.getElementById("cards-grid");
   grid.innerHTML = "";
@@ -3478,6 +4445,10 @@ function renderCards() {
     const m = appData.metrics[key];
     if (!m) continue;
     if (!showsInCategory(key, m)) continue;
+    if (key === "jmic") {
+      grid.appendChild(buildJmicCard(m));
+      continue;
+    }
     const card = document.createElement("div");
     const dir = deltaClass(m.change, m.liquidity_sign);
     const isWarn = metricIsWarn(m);
@@ -4391,9 +5362,11 @@ function drawMasterChart() {
     if (!appData) return;
     if (modalOpen) drawMasterChart();
     for (const k of appData.order) {
+      if (k === "jmic") continue;
       const m = appData.metrics[k];
       if (m && m.history) drawSparkline(`spark-${k}`, m.history, m.color || "#00f5ff", m.chart_style || "");
     }
+    redrawJmicCharts();
   });
 })();
 

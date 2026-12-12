@@ -46,6 +46,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
       # Remember when each official series was last attempted so a late source
       # is retried on a 2 hour catch-up instead of every poll, without a deploy.
       - name: Restore refresh attempt state

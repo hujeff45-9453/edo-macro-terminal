@@ -48,6 +48,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from jmic import fetch_jmic
 from liquidity import (
     attach_liquidity,
     fetch_hy_oas,
@@ -2086,6 +2087,7 @@ def _tasks(prev_metrics: dict[str, Any]) -> dict[str, Any]:
         "copper": lambda: fetch_spot_metal(
             "HG", "HG=F", "copper", "銅價現貨", "SPOT COPPER (HG/USD)", "銅", "USD/lb", "#ff6b35", decimals=3
         ),
+        "jmic": lambda: fetch_jmic(prev_metrics.get("jmic")),
         "vix": lambda: fetch_yahoo_series(
             "^VIX", "vix", "sentiment", "VIX 恐慌指數", "CBOE VIX INDEX", "恐", "pts", "#ff2a85", decimals=2
         ),
