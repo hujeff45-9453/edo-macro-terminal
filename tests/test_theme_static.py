@@ -11,15 +11,27 @@ BUILD = (ROOT / "build_static.py").read_text(encoding="utf-8")
 
 
 class ThemeStaticTests(unittest.TestCase):
-    def test_service_worker_cache_is_v6(self):
-        self.assertIn("const CACHE_NAME = 'edo-macro-v6';", BUILD)
-        self.assertNotIn("edo-macro-v5", BUILD)
+    def test_service_worker_cache_is_v7(self):
+        self.assertIn("const CACHE_NAME = 'edo-macro-v7';", BUILD)
+        self.assertNotIn("edo-macro-v6", BUILD)
 
-    def test_jmic_card_and_step_chart_present(self):
-        self.assertIn("function buildJmicCard(", HTML)
+    def test_jmic_compact_default_and_detail_panel(self):
+        # Default JMIC card uses the uniform 196px grid cell (not full-width grid-column: 1 / -1)
+        self.assertIn("grid-auto-rows: 196px;", HTML)
+        self.assertNotIn("grid-column: 1 / -1;", HTML)
+        self.assertIn("function buildJmicSummaryCard(", HTML)
+        self.assertIn("metric-card jmic-summary", HTML)
+        self.assertIn("card.onclick = () => openJmicPanel();", HTML)
+        # Detail modal panel with 1-year step charts, mobile overflow guards, and Sumi theme
+        self.assertIn('id="jmic-panel"', HTML)
+        self.assertIn("function openJmicPanel()", HTML)
+        self.assertIn("function closeJmicPanel()", HTML)
+        self.assertIn("function renderJmicPanel()", HTML)
         self.assertIn("function drawJmicStepChart(", HTML)
+        self.assertIn("overflow-x: hidden;", HTML)
         self.assertIn("轉折訊號：降至 Substantial", HTML)
         self.assertIn("UKMTO/JMIC", HTML)
+        self.assertIn('[data-theme="sumi"] .jmic-panel-shell', HTML)
         self.assertIn('[data-theme="sumi"] .jmic-pinned-box', HTML)
 
     def test_uso_removed_and_refresh_resilience_present(self):
