@@ -600,6 +600,20 @@ try {
     gap: 14px;
   }
 
+  .neon-btn.layout-reset {
+    padding: 6px 10px;
+    font-size: 11.5px;
+    letter-spacing: 0.4px;
+    opacity: 0.72;
+  }
+  .neon-btn.layout-reset.is-active {
+    opacity: 1;
+    border-color: rgba(255, 184, 0, 0.7);
+    color: var(--neon-gold);
+    box-shadow: 0 0 12px rgba(255, 184, 0, 0.28);
+  }
+  .neon-btn.layout-reset[hidden] { display: none !important; }
+
   .metric-card {
     position: relative;
     height: 100%;
@@ -614,6 +628,65 @@ try {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    touch-action: manipulation;
+  }
+  .metric-card .card-hold-progress {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 6px;
+    height: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--card-color, var(--neon-cyan)) 75%, transparent);
+    transform: scaleX(0);
+    transform-origin: left center;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 6;
+  }
+  .metric-card.is-hold-armed .card-hold-progress {
+    opacity: 0.95;
+    animation: cardHoldProgress 1.7s linear forwards;
+  }
+  @keyframes cardHoldProgress {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+  .metric-card.is-hold-armed {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--card-color, #00f5ff) 45%, transparent),
+                0 8px 22px rgba(0, 0, 0, 0.35);
+  }
+  .metric-card.is-drag-source {
+    opacity: 0.22;
+    transform: none !important;
+    box-shadow: none !important;
+    pointer-events: none;
+  }
+  .card-drop-slot {
+    border: 1.5px dashed color-mix(in srgb, var(--neon-cyan) 55%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--neon-cyan) 8%, transparent);
+    min-height: 100%;
+    pointer-events: none;
+  }
+  .card-drag-ghost {
+    position: fixed;
+    z-index: 12000;
+    margin: 0;
+    pointer-events: none;
+    opacity: 0.96;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 22px color-mix(in srgb, var(--card-color, #00f5ff) 35%, transparent);
+    cursor: grabbing;
+    transition: none !important;
+    will-change: transform;
+  }
+  body.is-card-reordering {
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+  }
+  body.is-card-reordering .metric-card {
+    cursor: grabbing;
   }
   .metric-card::before, .metric-card::after {
     content: "";
@@ -1905,6 +1978,40 @@ try {
     color: #0a5e5b;
     box-shadow: none;
   }
+  [data-theme="sumi"] .neon-btn.layout-reset.is-active {
+    border-color: #8a6230;
+    color: #8a6230;
+    box-shadow: none;
+    background: rgba(255, 252, 246, 0.96);
+  }
+  [data-theme="sumi"] .metric-card.is-hold-armed {
+    box-shadow: 0 0 0 1px rgba(10, 186, 181, 0.45);
+  }
+  [data-theme="sumi"] .card-drop-slot {
+    border-color: #0ABAB5;
+    background: rgba(10, 186, 181, 0.08);
+  }
+  [data-theme="sumi"] .card-drag-ghost {
+    box-shadow: 0 16px 36px rgba(40, 36, 28, 0.22);
+    background: rgba(255, 252, 246, 0.98);
+  }
+  [data-theme="sumi"] .neon-btn.layout-reset.is-active {
+    border-color: #8a6230;
+    color: #8a6230;
+    box-shadow: none;
+    background: rgba(255, 252, 246, 0.96);
+  }
+  [data-theme="sumi"] .metric-card.is-hold-armed {
+    box-shadow: 0 0 0 1px rgba(10, 186, 181, 0.45);
+  }
+  [data-theme="sumi"] .card-drop-slot {
+    border-color: #0ABAB5;
+    background: rgba(10, 186, 181, 0.08);
+  }
+  [data-theme="sumi"] .card-drag-ghost {
+    box-shadow: 0 16px 36px rgba(40, 36, 28, 0.22);
+    background: rgba(255, 252, 246, 0.98);
+  }
   [data-theme="sumi"] .metric-card {
     border: 1px solid #0ABAB5;
     background: rgba(255, 252, 246, 0.92);
@@ -2441,6 +2548,7 @@ try {
         <span class="btn-spinner" aria-hidden="true"></span>
         <span class="btn-label">⟳ 更新即時報價</span>
       </button>
+      <button class="neon-btn ghost layout-reset" id="btn-reset-layout" type="button" onclick="resetCardLayout()" hidden data-i18n="resetLayout" data-i18n-title="resetLayoutTitle" title="重置排版">重置排版</button>
       <span id="refresh-note" class="refresh-note" hidden></span>
     </div>
   </header>
@@ -2779,7 +2887,9 @@ const UI = {
     breadthPct200: "% 站上 200 日均線",
     breadthConfirm: "廣度確認門檻約 50%",
     breadthCurve: "% Above 50DMA vs S&P 500",
-    breadthDiv: "背離：指數近高但廣度偏弱"
+    breadthDiv: "背離：指數近高但廣度偏弱",
+    resetLayout: "重置排版",
+    resetLayoutTitle: "還原預設卡片順序"
   },
   en: {
     docTitle: "Market Indicators // MACRO TERMINAL",
@@ -2899,7 +3009,9 @@ const UI = {
     breadthPct200: "% above 200-day MA",
     breadthConfirm: "Breadth confirmation threshold ~50%",
     breadthCurve: "% Above 50DMA vs S&P 500",
-    breadthDiv: "Divergence: index near highs while breadth is weak"
+    breadthDiv: "Divergence: index near highs while breadth is weak",
+    resetLayout: "Reset Layout",
+    resetLayoutTitle: "Restore default card order"
   }
 };
 
@@ -3133,6 +3245,7 @@ function applyChrome() {
     if (label) label.textContent = refreshButtonLabel(false);
   }
   syncThemeControl();
+  syncResetLayoutControl();
 }
 
 function setLang(next) {
@@ -3171,12 +3284,381 @@ function absoluteDelta(m) {
 const LIQ_FOLDED = new Set(["liq_score", "net_liq", "walcl", "tga", "rrp", "reserves", "srf", "hy_oas", "nfci"]);
 let liqPanelOpen = false;
 
+const LAYOUT_STORAGE_KEY = "edo-macro-card-order";
+const CARD_HOLD_MS = 2000;
+const CARD_HOLD_FEEDBACK_MS = 300;
+const CARD_HOLD_MOVE_PX = 8;
+const CARD_INTERACTIVE_SEL = "button,a,input,select,textarea,label,option,[role='button'],[contenteditable='true']";
+
 function showsInCategory(key, m) {
   if (LIQ_FOLDED.has(key)) return false;
   if (activeCategory === "all") return true;
   if (m.category === activeCategory) return true;
   return activeCategory === "liquidity" && key === "sr3";
 }
+
+function reconcileCardOrder(defaultIds, savedIds) {
+  const defaults = Array.isArray(defaultIds) ? defaultIds.filter(Boolean) : [];
+  const saved = Array.isArray(savedIds) ? savedIds.filter(Boolean) : [];
+  const defaultSet = new Set(defaults);
+  const result = [];
+  const seen = new Set();
+  for (const id of saved) {
+    if (defaultSet.has(id) && !seen.has(id)) {
+      result.push(id);
+      seen.add(id);
+    }
+  }
+  for (const id of defaults) {
+    if (!seen.has(id)) {
+      result.push(id);
+      seen.add(id);
+    }
+  }
+  return result;
+}
+
+function applyVisibleReorder(globalIds, visibleOrderedIds) {
+  const global = Array.isArray(globalIds) ? globalIds.filter(Boolean) : [];
+  const visible = Array.isArray(visibleOrderedIds) ? visibleOrderedIds.filter(Boolean) : [];
+  const vis = new Set(visible);
+  let i = 0;
+  return global.map(id => (vis.has(id) ? visible[i++] : id));
+}
+
+function getSavedCardOrder() {
+  try {
+    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveCardOrder(ids) {
+  try {
+    if (!ids || !ids.length) localStorage.removeItem(LAYOUT_STORAGE_KEY);
+    else localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(ids));
+  } catch (e) {}
+  syncResetLayoutControl();
+}
+
+function liqSummaryAvailable() {
+  const m = (appData && appData.metrics) ? appData.metrics.liq_score : null;
+  return Boolean(m && m.status !== "error" && m.value != null);
+}
+
+function collectDefaultCardIds(category) {
+  if (!appData || !Array.isArray(appData.order)) return [];
+  const cat = category == null ? activeCategory : category;
+  const prev = activeCategory;
+  activeCategory = cat;
+  const ids = [];
+  let summaryPlaced = false;
+  const placeSummary = () => {
+    if (summaryPlaced) return;
+    if (cat !== "all" && cat !== "liquidity") return;
+    if (!liqSummaryAvailable()) return;
+    ids.push("liq_score");
+    summaryPlaced = true;
+  };
+  for (const key of appData.order) {
+    if (LIQ_FOLDED.has(key)) {
+      placeSummary();
+      continue;
+    }
+    const m = appData.metrics[key];
+    if (!m) continue;
+    if (!showsInCategory(key, m)) continue;
+    ids.push(key);
+  }
+  placeSummary();
+  activeCategory = prev;
+  return ids;
+}
+
+function hasCustomCardLayout() {
+  const saved = getSavedCardOrder();
+  if (!saved || !saved.length || !appData) return false;
+  const defaults = collectDefaultCardIds("all");
+  if (!defaults.length) return false;
+  const reconciled = reconcileCardOrder(defaults, saved);
+  if (reconciled.length !== defaults.length) return true;
+  for (let i = 0; i < defaults.length; i++) {
+    if (defaults[i] !== reconciled[i]) return true;
+  }
+  return false;
+}
+
+function syncResetLayoutControl() {
+  const btn = document.getElementById("btn-reset-layout");
+  if (!btn) return;
+  const custom = hasCustomCardLayout();
+  btn.hidden = !custom;
+  btn.classList.toggle("is-active", custom);
+  btn.setAttribute("aria-hidden", custom ? "false" : "true");
+}
+
+function resetCardLayout() {
+  cancelCardDrag(true);
+  try { localStorage.removeItem(LAYOUT_STORAGE_KEY); } catch (e) {}
+  syncResetLayoutControl();
+  if (appData) renderCards();
+}
+
+function tagMetricCard(card, cardId) {
+  if (!card || !cardId) return card;
+  card.dataset.cardId = cardId;
+  card.setAttribute("data-card-id", cardId);
+  return card;
+}
+
+function persistVisibleCardOrder() {
+  const grid = document.getElementById("cards-grid");
+  if (!grid || !appData) return;
+  const visible = [...grid.querySelectorAll(".metric-card[data-card-id]")]
+    .map(el => el.dataset.cardId)
+    .filter(Boolean);
+  const fullDefault = collectDefaultCardIds("all");
+  const saved = reconcileCardOrder(fullDefault, getSavedCardOrder() || fullDefault);
+  const merged = applyVisibleReorder(saved, visible);
+  saveCardOrder(reconcileCardOrder(fullDefault, merged));
+}
+
+let cardDragState = null;
+let suppressCardClickUntil = 0;
+
+function clearCardHoldVisual(card) {
+  if (!card) return;
+  card.classList.remove("is-hold-armed");
+  const bar = card.querySelector(".card-hold-progress");
+  if (bar) bar.remove();
+}
+
+function armCardHoldVisual(card) {
+  if (!card || card.querySelector(".card-hold-progress")) return;
+  const bar = document.createElement("div");
+  bar.className = "card-hold-progress";
+  bar.setAttribute("aria-hidden", "true");
+  card.appendChild(bar);
+  card.classList.add("is-hold-armed");
+}
+
+function cleanupCardDragDom() {
+  document.body.classList.remove("is-card-reordering");
+  document.querySelectorAll(".card-drag-ghost").forEach(el => el.remove());
+  document.querySelectorAll(".card-drop-slot").forEach(el => el.remove());
+  document.querySelectorAll(".metric-card.is-drag-source").forEach(el => {
+    el.classList.remove("is-drag-source");
+  });
+  document.querySelectorAll(".metric-card.is-hold-armed").forEach(clearCardHoldVisual);
+}
+
+function cancelCardDrag(restore) {
+  const state = cardDragState;
+  cardDragState = null;
+  if (!state) {
+    cleanupCardDragDom();
+    return;
+  }
+  if (state.feedbackTimer) clearTimeout(state.feedbackTimer);
+  if (state.holdTimer) clearTimeout(state.holdTimer);
+  if (state.active && state.card) {
+    if (restore && state.originParent) {
+      if (state.placeholder && state.placeholder.parentNode) state.placeholder.remove();
+      state.originParent.insertBefore(state.card, state.originNext);
+    } else if (state.placeholder && state.placeholder.parentNode) {
+      state.placeholder.replaceWith(state.card);
+    } else if (state.originParent) {
+      state.originParent.appendChild(state.card);
+    }
+  }
+  if (state.ghost && state.ghost.parentNode) state.ghost.remove();
+  if (state.card) {
+    state.card.classList.remove("is-drag-source");
+    clearCardHoldVisual(state.card);
+  }
+  cleanupCardDragDom();
+}
+
+function moveCardDragGhost(state, clientX, clientY) {
+  if (!state.ghost) return;
+  const x = clientX - state.offsetX;
+  const y = clientY - state.offsetY;
+  state.ghost.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.04)`;
+}
+
+function reorderCardPlaceholder(clientX, clientY) {
+  const state = cardDragState;
+  if (!state || !state.active || !state.placeholder) return;
+  const grid = document.getElementById("cards-grid");
+  if (!grid) return;
+  const cards = [...grid.querySelectorAll(".metric-card[data-card-id]")];
+  let insertBefore = null;
+  for (const card of cards) {
+    const rect = card.getBoundingClientRect();
+    const midX = rect.left + rect.width / 2;
+    const midY = rect.top + rect.height / 2;
+    if (clientY < midY || (Math.abs(clientY - midY) < rect.height * 0.35 && clientX < midX)) {
+      insertBefore = card;
+      break;
+    }
+  }
+  if (insertBefore) {
+    if (state.placeholder.nextSibling !== insertBefore) {
+      grid.insertBefore(state.placeholder, insertBefore);
+    }
+  } else if (state.placeholder.parentNode === grid) {
+    grid.appendChild(state.placeholder);
+  }
+}
+
+function activateCardDrag(state) {
+  if (!state || state.active || !state.card) return;
+  const card = state.card;
+  const grid = card.parentElement;
+  if (!grid) return;
+  const rect = card.getBoundingClientRect();
+  clearCardHoldVisual(card);
+  const placeholder = document.createElement("div");
+  placeholder.className = "card-drop-slot";
+  placeholder.style.height = rect.height + "px";
+  placeholder.setAttribute("aria-hidden", "true");
+  const ghost = card.cloneNode(true);
+  ghost.classList.add("card-drag-ghost");
+  ghost.classList.remove("is-hold-armed", "is-drag-source");
+  ghost.querySelectorAll(".card-hold-progress").forEach(el => el.remove());
+  ghost.style.width = rect.width + "px";
+  ghost.style.height = rect.height + "px";
+  ghost.style.left = "0px";
+  ghost.style.top = "0px";
+  ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) scale(1.04)`;
+  document.body.appendChild(ghost);
+  state.originParent = grid;
+  state.originNext = card.nextSibling;
+  grid.insertBefore(placeholder, card);
+  card.remove();
+  card.classList.add("is-drag-source");
+  state.placeholder = placeholder;
+  state.ghost = ghost;
+  state.offsetX = state.startX - rect.left;
+  state.offsetY = state.startY - rect.top;
+  state.active = true;
+  state.moved = true;
+  document.body.classList.add("is-card-reordering");
+  moveCardDragGhost(state, state.lastX || state.startX, state.lastY || state.startY);
+  reorderCardPlaceholder(state.lastX || state.startX, state.lastY || state.startY);
+}
+
+function endCardDrag(commit) {
+  const state = cardDragState;
+  if (!state) return;
+  const didDrag = Boolean(state.active);
+  if (didDrag && commit) {
+    if (state.feedbackTimer) clearTimeout(state.feedbackTimer);
+    if (state.holdTimer) clearTimeout(state.holdTimer);
+    if (state.placeholder && state.card) state.placeholder.replaceWith(state.card);
+    else if (state.card && state.originParent) state.originParent.appendChild(state.card);
+    if (state.card) state.card.classList.remove("is-drag-source");
+    if (state.ghost) state.ghost.remove();
+    cardDragState = null;
+    cleanupCardDragDom();
+    persistVisibleCardOrder();
+    suppressCardClickUntil = performance.now() + 450;
+    return;
+  }
+  cancelCardDrag(true);
+  if (didDrag) suppressCardClickUntil = performance.now() + 450;
+}
+
+function onCardPointerDown(e) {
+  if (e.button != null && e.button !== 0) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (cardDragState) return;
+  const card = e.target.closest && e.target.closest("#cards-grid .metric-card[data-card-id]");
+  if (!card) return;
+  if (e.target.closest(CARD_INTERACTIVE_SEL)) return;
+  if (modalOpen || jmicPanelOpen || gexPanelOpen || breadthPanelOpen || liqPanelOpen) return;
+  const startX = e.clientX;
+  const startY = e.clientY;
+  const state = {
+    card,
+    pointerId: e.pointerId,
+    startX,
+    startY,
+    lastX: startX,
+    lastY: startY,
+    active: false,
+    moved: false,
+    feedbackTimer: null,
+    holdTimer: null,
+    ghost: null,
+    placeholder: null,
+    originParent: null,
+    originNext: null,
+    offsetX: 0,
+    offsetY: 0
+  };
+  cardDragState = state;
+  state.feedbackTimer = setTimeout(() => {
+    if (cardDragState !== state || state.active) return;
+    armCardHoldVisual(card);
+  }, CARD_HOLD_FEEDBACK_MS);
+  state.holdTimer = setTimeout(() => {
+    if (cardDragState !== state || state.active) return;
+    activateCardDrag(state);
+  }, CARD_HOLD_MS);
+}
+
+function onCardPointerMove(e) {
+  const state = cardDragState;
+  if (!state || state.pointerId !== e.pointerId) return;
+  state.lastX = e.clientX;
+  state.lastY = e.clientY;
+  const dx = e.clientX - state.startX;
+  const dy = e.clientY - state.startY;
+  if (!state.active) {
+    if (Math.hypot(dx, dy) > CARD_HOLD_MOVE_PX) {
+      cancelCardDrag(false);
+    }
+    return;
+  }
+  e.preventDefault();
+  moveCardDragGhost(state, e.clientX, e.clientY);
+  reorderCardPlaceholder(e.clientX, e.clientY);
+}
+
+function onCardPointerUp(e) {
+  const state = cardDragState;
+  if (!state || state.pointerId !== e.pointerId) return;
+  if (state.active) {
+    e.preventDefault();
+    endCardDrag(true);
+  } else {
+    cancelCardDrag(false);
+  }
+}
+
+function onCardPointerCancel(e) {
+  const state = cardDragState;
+  if (!state || (e && state.pointerId !== e.pointerId)) return;
+  cancelCardDrag(true);
+}
+
+document.addEventListener("pointerdown", onCardPointerDown, true);
+document.addEventListener("pointermove", onCardPointerMove, true);
+document.addEventListener("pointerup", onCardPointerUp, true);
+document.addEventListener("pointercancel", onCardPointerCancel, true);
+document.addEventListener("click", e => {
+  if (performance.now() >= suppressCardClickUntil) return;
+  const card = e.target.closest && e.target.closest("#cards-grid .metric-card");
+  if (!card) return;
+  e.preventDefault();
+  e.stopPropagation();
+  e.stopImmediatePropagation();
+}, true);
 
 function liqBandOf(m) {
   if (!m || m.value == null) return "neutral";
@@ -3891,6 +4373,10 @@ function onModalBackdropClick(e) {
 
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
+  if (cardDragState) {
+    cancelCardDrag(true);
+    return;
+  }
   if (modalOpen) closeModal();
   else if (jmicPanelOpen) closeJmicPanel();
   else if (gexPanelOpen) closeGexPanel();
@@ -3957,6 +4443,7 @@ function buildLiqSummaryCard() {
   const card = document.createElement("div");
   card.className = "metric-card liq-summary is-liq-" + band + (summaryWarn ? " is-stale" : "");
   card.style.setProperty("--card-color", m.color || "#ffb800");
+  tagMetricCard(card, "liq_score");
   card.onclick = () => openLiqPanel();
   const netHtml = net && net.value != null
     ? `<div class="liq-net-val">${esc(liqReading(net))}</div><div style="font-size:10.5px;opacity:0.85">${esc(t("liqNet"))}</div>`
@@ -4354,6 +4841,7 @@ function buildGexSummaryCard(m) {
   const regimeColor = m.regime === "negative" ? "#ff2a85" : "#00ff9d";
   card.className = "metric-card gex-summary" + (isWarn ? " is-stale" : "");
   card.style.setProperty("--card-color", m.color || regimeColor);
+  tagMetricCard(card, "dealer_gex");
   card.onclick = () => openGexPanel();
 
   if (m.status === "error" || m.value == null) {
@@ -4417,6 +4905,7 @@ function buildBreadthSummaryCard(m) {
   const bandColor = m.color || "#00f5ff";
   card.className = "metric-card breadth-summary" + (isWarn ? " is-stale" : "");
   card.style.setProperty("--card-color", bandColor);
+  tagMetricCard(card, "spx_breadth_50");
   card.onclick = () => openBreadthPanel();
 
   if (m.status === "error" || m.value == null) {
@@ -5154,6 +5643,7 @@ function buildJmicSummaryCard(m) {
     + (isWarn ? " is-stale" : "")
     + (hasTurning ? " has-turning" : "");
   card.style.setProperty("--card-color", m.color || "#ff6b35");
+  tagMetricCard(card, "jmic");
   card.onclick = () => openJmicPanel();
 
   if (m.status === "error" || !Array.isArray(m.areas) || !m.areas.length) {
@@ -5470,15 +5960,18 @@ function renderJmicPanel() {
 }
 
 function renderCards() {
+  cancelCardDrag(true);
   const grid = document.getElementById("cards-grid");
   grid.innerHTML = "";
+  const cardMap = new Map();
+  const sparkJobs = [];
   let summaryPlaced = false;
   const placeSummary = () => {
     if (summaryPlaced) return;
     if (activeCategory !== "all" && activeCategory !== "liquidity") return;
     const card = buildLiqSummaryCard();
     if (!card) return;
-    grid.appendChild(card);
+    cardMap.set("liq_score", card);
     summaryPlaced = true;
   };
   for (const key of appData.order) {
@@ -5490,15 +5983,15 @@ function renderCards() {
     if (!m) continue;
     if (!showsInCategory(key, m)) continue;
     if (key === "jmic") {
-      grid.appendChild(buildJmicSummaryCard(m));
+      cardMap.set(key, buildJmicSummaryCard(m));
       continue;
     }
     if (key === "dealer_gex") {
-      grid.appendChild(buildGexSummaryCard(m));
+      cardMap.set(key, buildGexSummaryCard(m));
       continue;
     }
     if (key === "spx_breadth_50") {
-      grid.appendChild(buildBreadthSummaryCard(m));
+      cardMap.set(key, buildBreadthSummaryCard(m));
       continue;
     }
     const card = document.createElement("div");
@@ -5511,6 +6004,7 @@ function renderCards() {
       + (m.score_band ? " is-liq-" + m.score_band : "")
       + (!m.score_band && m.category === "liquidity" ? " is-liq-" + dir : "");
     card.style.setProperty("--card-color", m.color || "#00f5ff");
+    tagMetricCard(card, key);
     card.onclick = () => openMetricModal(key);
 
     if (m.status === "error") {
@@ -5522,7 +6016,7 @@ function renderCards() {
         </div>
         <div style="color:var(--neon-crimson);font-size:12px;">${esc(errMsg)}</div>
       `;
-      grid.appendChild(card);
+      cardMap.set(key, card);
       continue;
     }
 
@@ -5573,10 +6067,21 @@ function renderCards() {
           : `<span>${esc(m.as_of || "")}</span>`}</span>
       </div>
     `;
-    grid.appendChild(card);
-    drawSparkline(`spark-${key}`, m.history || [], m.color || "#00f5ff", m.chart_style || "");
+    cardMap.set(key, card);
+    sparkJobs.push({ key, history: m.history || [], color: m.color || "#00f5ff", style: m.chart_style || "" });
   }
   placeSummary();
+
+  const defaultIds = [...cardMap.keys()];
+  const orderedIds = reconcileCardOrder(defaultIds, getSavedCardOrder() || []);
+  for (const id of orderedIds) {
+    const card = cardMap.get(id);
+    if (card) grid.appendChild(card);
+  }
+  for (const job of sparkJobs) {
+    drawSparkline(`spark-${job.key}`, job.history, job.color, job.style);
+  }
+  syncResetLayoutControl();
 }
 
 function sliceByDays(history, days) {

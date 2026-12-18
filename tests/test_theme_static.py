@@ -11,9 +11,26 @@ BUILD = (ROOT / "build_static.py").read_text(encoding="utf-8")
 
 
 class ThemeStaticTests(unittest.TestCase):
-    def test_service_worker_cache_is_v8(self):
-        self.assertIn("const CACHE_NAME = 'edo-macro-v8';", BUILD)
+    def test_service_worker_cache_is_v9(self):
+        self.assertIn("const CACHE_NAME = 'edo-macro-v9';", BUILD)
+        self.assertNotIn("edo-macro-v8", BUILD)
         self.assertNotIn("edo-macro-v7", BUILD)
+
+    def test_card_layout_reorder_persistence(self):
+        self.assertIn('LAYOUT_STORAGE_KEY = "edo-macro-card-order"', HTML)
+        self.assertIn("function reconcileCardOrder(", HTML)
+        self.assertIn("function applyVisibleReorder(", HTML)
+        self.assertIn("function resetCardLayout()", HTML)
+        self.assertIn("CARD_HOLD_MS = 2000", HTML)
+        self.assertIn("CARD_HOLD_MOVE_PX = 8", HTML)
+        self.assertIn('data-card-id', HTML)
+        self.assertIn('id="btn-reset-layout"', HTML)
+        self.assertIn("重置排版", HTML)
+        self.assertIn("Reset Layout", HTML)
+        self.assertIn("suppressCardClickUntil", HTML)
+        self.assertIn("card-drop-slot", HTML)
+        self.assertIn("card-drag-ghost", HTML)
+        self.assertIn("card-hold-progress", HTML)
 
     def test_gex_and_breadth_compact_panels(self):
         self.assertIn("function buildGexSummaryCard(", HTML)
