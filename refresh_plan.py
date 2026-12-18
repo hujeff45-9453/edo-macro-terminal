@@ -76,6 +76,8 @@ ORDER = [
     "vix3m",
     "aaii",
     "cboe_pcr",
+    "dealer_gex",
+    "spx_breadth_50",
     "naaim",
     "margin_debt",
     "insider_ratio",
@@ -119,6 +121,8 @@ SPECS: dict[str, Spec] = {
     "fed": Spec("daily"),
     "cds": Spec("daily"),
     "cboe_pcr": Spec("daily"),
+    "dealer_gex": Spec("daily"),
+    "spx_breadth_50": Spec("daily"),
     "aaii": Spec("weekly"),
     "naaim": Spec("weekly"),
     "bofa_bb": Spec("weekly"),
@@ -432,6 +436,31 @@ def _status_cboe(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
     return behind, in_window
 
 
+def _detail_gex(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
+    # SPX/SPY open interest settles after the cash close. Poll like cboe_pcr.
+    return _detail_cboe(metric, now)
+
+
+def _status_gex(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_gex(metric, now)
+    return behind, in_window
+
+
+def _detail_breadth(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
+    # Equal-weight S&P 500 breadth from daily closes. Ready after the cash close.
+    et = to_et(now)
+    as_of = str(metric.get("as_of") or "")[:10]
+    guaranteed = _posted_session(et, 18, 0).isoformat()
+    behind = as_of < guaranteed
+    in_window = _window(et, 17 * 60 + 30, 22 * 60, et.date(), as_of)
+    return behind, in_window, guaranteed
+
+
+def _status_breadth(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
+    behind, in_window, _ = _detail_breadth(metric, now)
+    return behind, in_window
+
+
 def _detail_cds(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
     # WorldGovernmentBonds is a daily close series and does not publish a clock.
     # Treat a missing weekday as catch-up after 22:00 ET, and poll 16:00–23:30.
@@ -706,6 +735,8 @@ _DETAIL = {
     "fed": _detail_fed,
     "sr3": _detail_sofr,
     "cboe_pcr": _detail_cboe,
+    "dealer_gex": _detail_gex,
+    "spx_breadth_50": _detail_breadth,
     "cds": _detail_cds,
     "aaii": _detail_aaii,
     "naaim": _detail_naaim,
@@ -727,6 +758,8 @@ _STATUS = {
     "fed": _status_fed,
     "sr3": _status_sofr,
     "cboe_pcr": _status_cboe,
+    "dealer_gex": _status_gex,
+    "spx_breadth_50": _status_breadth,
     "cds": _status_cds,
     "aaii": _status_aaii,
     "naaim": _status_naaim,

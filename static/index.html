@@ -1247,6 +1247,178 @@ try {
     word-break: break-word;
   }
 
+  /* Dealer GEX + S&P breadth — compact card + expandable detail (JMIC pattern) */
+  .metric-card.gex-summary .card-val,
+  .metric-card.breadth-summary .card-val { letter-spacing: 0.2px; }
+  .gex-compact-meta,
+  .breadth-compact-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  .gex-regime-pill,
+  .breadth-band-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 800;
+    border: 1px solid var(--pill-color, #00ff9d);
+    color: var(--pill-color, #00ff9d);
+    background: color-mix(in srgb, var(--pill-color, #00ff9d) 14%, rgba(0, 0, 0, 0.4));
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gex-flip-line,
+  .breadth-delta-line {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #gex-panel, #breadth-panel { z-index: 55; background: rgba(2, 3, 9, 0.88); }
+  .gex-panel-shell,
+  .breadth-panel-shell {
+    width: min(1080px, 96vw);
+    max-width: 100%;
+    max-height: 92vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    box-sizing: border-box;
+    background: #070912;
+    border: 1px solid rgba(0, 255, 157, 0.45);
+    border-radius: 12px;
+    padding: 16px 18px 18px;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.78);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .breadth-panel-shell { border-color: rgba(0, 245, 255, 0.45); }
+  .gex-panel-shell *,
+  .breadth-panel-shell * { box-sizing: border-box; min-width: 0; }
+  .gex-header,
+  .breadth-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .gex-title-group,
+  .breadth-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+  .gex-stat-grid,
+  .breadth-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .gex-stat,
+  .breadth-stat {
+    padding: 9px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .gex-stat .lbl,
+  .breadth-stat .lbl {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-dim);
+  }
+  .gex-stat .val,
+  .breadth-stat .val {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text-bright);
+  }
+  .gex-canvas-wrap,
+  .breadth-canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: 260px;
+    background: rgba(4, 6, 12, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .gex-canvas-wrap canvas,
+  .breadth-canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+  .gex-tooltip,
+  .breadth-tooltip {
+    position: absolute;
+    display: none;
+    pointer-events: none;
+    z-index: 2;
+    padding: 6px 8px;
+    border-radius: 5px;
+    background: rgba(8, 10, 18, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #eef3ff;
+    white-space: nowrap;
+  }
+  .gex-bucket-table,
+  .breadth-hist-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+  .gex-bucket-table th,
+  .gex-bucket-table td,
+  .breadth-hist-table th,
+  .breadth-hist-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    text-align: left;
+  }
+  .gex-bucket-table th,
+  .breadth-hist-table th { color: var(--text-dim); font-weight: 700; }
+  .gex-note,
+  .breadth-note {
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-dim);
+    border-left: 2px solid rgba(0, 255, 157, 0.45);
+    padding: 8px 10px;
+    border-radius: 0 5px 5px 0;
+    background: rgba(0, 255, 157, 0.05);
+  }
+  .breadth-note { border-left-color: rgba(0, 245, 255, 0.45); background: rgba(0, 245, 255, 0.05); }
+  .breadth-div-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1.5px solid #ffb800;
+    background: rgba(255, 184, 0, 0.12);
+    color: #ffe7a3;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
   /* Expanded Stock Window Modal (點擊任一視窗後放大彈出) */
   .modal-backdrop {
     position: fixed;
@@ -1527,6 +1699,9 @@ try {
     .spread-strip { grid-template-columns: repeat(2, 1fr); }
     .liq-chart-grid, .liq-mini-grid { grid-template-columns: 1fr; }
     .liq-panel-shell { width: 100%; max-height: none; margin: 6px 0 24px; }
+    .gex-panel-shell, .breadth-panel-shell { width: 100%; max-height: none; margin: 6px 0 24px; padding: 12px; }
+    .gex-stat-grid, .breadth-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gex-canvas-wrap, .breadth-canvas-wrap { height: 200px; }
     .modal-backdrop { padding: 8px; align-items: flex-start; overflow-y: auto; }
     .modal-shell { max-height: none; margin: 6px 0 24px; padding: 14px; }
     .master-canvas-wrap { height: 280px; touch-action: none; }
@@ -1792,6 +1967,48 @@ try {
   }
   [data-theme="sumi"] #jmic-panel {
     background: rgba(250, 247, 240, 0.78);
+  }
+  [data-theme="sumi"] .gex-panel-shell,
+  [data-theme="sumi"] .breadth-panel-shell {
+    background: #faf8f2;
+    border: 1px solid #0ABAB5;
+    box-shadow: 0 16px 40px rgba(40, 36, 28, 0.14);
+  }
+  [data-theme="sumi"] #gex-panel,
+  [data-theme="sumi"] #breadth-panel {
+    background: rgba(250, 247, 240, 0.78);
+  }
+  [data-theme="sumi"] .gex-regime-pill,
+  [data-theme="sumi"] .breadth-band-pill {
+    background: rgba(255, 252, 246, 0.96);
+  }
+  [data-theme="sumi"] .gex-stat,
+  [data-theme="sumi"] .breadth-stat,
+  [data-theme="sumi"] .gex-canvas-wrap,
+  [data-theme="sumi"] .breadth-canvas-wrap {
+    background: rgba(255, 252, 246, 0.9);
+    border-color: rgba(10, 186, 181, 0.28);
+  }
+  [data-theme="sumi"] .gex-note {
+    background: rgba(20, 107, 69, 0.08);
+    border-left-color: #146b45;
+    color: #3a3a36;
+  }
+  [data-theme="sumi"] .breadth-note {
+    background: rgba(10, 186, 181, 0.08);
+    border-left-color: #0ABAB5;
+    color: #3a3a36;
+  }
+  [data-theme="sumi"] .breadth-div-banner {
+    background: rgba(156, 36, 51, 0.08);
+    border-color: #9c2433;
+    color: #6e4a1c;
+  }
+  [data-theme="sumi"] .gex-tooltip,
+  [data-theme="sumi"] .breadth-tooltip {
+    background: rgba(250, 248, 242, 0.96);
+    border-color: #0ABAB5;
+    color: #141414;
   }
   [data-theme="sumi"] .jmic-compact-pill {
     background: rgba(255, 252, 246, 0.96);
@@ -2339,7 +2556,7 @@ try {
 
   <footer class="footer-bar">
     <span data-i18n="footer">市場指標 // MACRO TERMINAL — 即時報價按一下更新；官方序列在來源公布後檢查</span>
-    <span id="footer-status">SOURCES: WGB · UST · NY FED · FRED · DTS · YAHOO · CME · GOLD-API · UKMTO/JMIC · AAII · CBOE · STOCKCHARTS · FINRA · GURUFOCUS · BOFA</span>
+    <span id="footer-status">SOURCES: WGB · UST · NY FED · FRED · DTS · YAHOO · CME · GOLD-API · UKMTO/JMIC · AAII · CBOE · STOCKCHARTS · FINRA · GURUFOCUS · BOFA · WIKIPEDIA</span>
   </footer>
 </div>
 
@@ -2365,6 +2582,14 @@ try {
 
 <div class="modal-backdrop" id="jmic-panel" onclick="onJmicPanelBackdrop(event)">
   <div class="jmic-panel-shell" id="jmic-panel-shell"></div>
+</div>
+
+<div class="modal-backdrop" id="gex-panel" onclick="onGexPanelBackdrop(event)">
+  <div class="gex-panel-shell" id="gex-panel-shell"></div>
+</div>
+
+<div class="modal-backdrop" id="breadth-panel" onclick="onBreadthPanelBackdrop(event)">
+  <div class="breadth-panel-shell" id="breadth-panel-shell"></div>
 </div>
 
 <!-- Expanded Focus Stock Window Modal (點擊卡片後彈出放大檢視) -->
@@ -2540,7 +2765,21 @@ const UI = {
     jmicCoverage: "歷史覆蓋",
     jmicIssues: "期",
     jmicNoReason: "最新報告未單列補充說明。",
-    jmicChartRange: "近 1 年威脅等級走勢（Low → Critical）"
+    jmicChartRange: "近 1 年威脅等級走勢（Low → Critical）",
+    gexNet: "淨 GEX",
+    gexFlip: "Gamma Flip",
+    gexDist: "距 Flip",
+    gexCallWall: "Call Wall",
+    gexPutWall: "Put Wall",
+    gexNear: "35 日近端",
+    gexCurve: "GEX vs Spot",
+    gexBuckets: "到期區間",
+    gexHistory: "30 日歷史",
+    gexSpot: "現貨",
+    breadthPct200: "% 站上 200 日均線",
+    breadthConfirm: "廣度確認門檻約 50%",
+    breadthCurve: "% Above 50DMA vs S&P 500",
+    breadthDiv: "背離：指數近高但廣度偏弱"
   },
   en: {
     docTitle: "Market Indicators // MACRO TERMINAL",
@@ -2646,7 +2885,21 @@ const UI = {
     jmicCoverage: "History",
     jmicIssues: "updates",
     jmicNoReason: "No area-specific note in the latest update.",
-    jmicChartRange: "1Y threat level trajectory (Low → Critical)"
+    jmicChartRange: "1Y threat level trajectory (Low → Critical)",
+    gexNet: "Net GEX",
+    gexFlip: "Gamma Flip",
+    gexDist: "vs Flip",
+    gexCallWall: "Call Wall",
+    gexPutWall: "Put Wall",
+    gexNear: "35-day near-term",
+    gexCurve: "GEX vs Spot",
+    gexBuckets: "Expiration buckets",
+    gexHistory: "30-day history",
+    gexSpot: "Spot",
+    breadthPct200: "% above 200-day MA",
+    breadthConfirm: "Breadth confirmation threshold ~50%",
+    breadthCurve: "% Above 50DMA vs S&P 500",
+    breadthDiv: "Divergence: index near highs while breadth is weak"
   }
 };
 
@@ -2714,6 +2967,14 @@ const METRIC_NOTES = {
   cboe_pcr: {
     zh: "CBOE 權益選擇權賣權／買權成交量比 (Equity Put/Call Ratio)。數值衝高 (>0.80) 代表市場避險買賣權情緒偏恐慌，數值偏低 (<0.50) 則反映市場過度樂觀。",
     en: "The CBOE equity put/call ratio. Above 0.80 means hedging demand is fearful; below 0.50 means the market is complacent."
+  },
+  dealer_gex: {
+    zh: "依未平倉量估算，假設做市商多 Call、空 Put；不代表做市商真實持倉。只反映波動狀態，不是漲跌方向訊號。",
+    en: "Estimated from open interest assuming dealers are long calls and short puts; not actual dealer positions. Volatility-regime gauge, not a directional signal."
+  },
+  spx_breadth_50: {
+    zh: "等權計算，每檔成分股權重相同；權值集中時會和指數走勢脫鉤。參考區間為經驗值。",
+    en: "Equal-weighted across constituents; can diverge from the cap-weighted index when leadership is concentrated. Bands are rules of thumb."
   },
   naaim: {
     zh: "NAAIM 主動投資經理人部位指數衡量美國專業經理人的平均美股持股曝險 (0% 為全現金、100% 滿倉、>100% 動用槓桿)。官方指數自 2026 年 8 月起改為訂閱，公開表約延遲三個月並停在 2026-09-09；最新週值改讀 StockCharts 免費報價 !NAAIM。",
@@ -3576,6 +3837,14 @@ function openMetricModal(key) {
     openJmicPanel();
     return;
   }
+  if (key === "dealer_gex") {
+    openGexPanel();
+    return;
+  }
+  if (key === "spx_breadth_50") {
+    openBreadthPanel();
+    return;
+  }
   selectedKey = key;
   chartMode = key === "aaii" ? "aaii" : "single";
   // Monthly / weekly series look best in ALL range immediately
@@ -3624,6 +3893,8 @@ document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if (modalOpen) closeModal();
   else if (jmicPanelOpen) closeJmicPanel();
+  else if (gexPanelOpen) closeGexPanel();
+  else if (breadthPanelOpen) closeBreadthPanel();
   else if (liqPanelOpen) closeLiqPanel();
 });
 
@@ -3893,6 +4164,12 @@ function renderAll() {
   if (jmicPanelOpen) {
     renderJmicPanel();
   }
+  if (gexPanelOpen) {
+    renderGexPanel();
+  }
+  if (breadthPanelOpen) {
+    renderBreadthPanel();
+  }
   if (modalOpen) {
     renderInspector();
     drawMasterChart();
@@ -4034,6 +4311,578 @@ const JMIC_LEVEL_BY_NAME = Object.fromEntries(JMIC_LEVELS.map(l => [l.name, l]))
 let jmicSelectedOthers = null;
 let jmicChartRegistry = [];
 let jmicPanelOpen = false;
+let gexPanelOpen = false;
+let breadthPanelOpen = false;
+
+function openGexPanel() {
+  gexPanelOpen = true;
+  const panel = document.getElementById("gex-panel");
+  if (panel) panel.classList.add("open");
+  renderGexPanel();
+}
+
+function closeGexPanel() {
+  gexPanelOpen = false;
+  const panel = document.getElementById("gex-panel");
+  if (panel) panel.classList.remove("open");
+}
+
+function onGexPanelBackdrop(e) {
+  if (e.target.id === "gex-panel") closeGexPanel();
+}
+
+function openBreadthPanel() {
+  breadthPanelOpen = true;
+  const panel = document.getElementById("breadth-panel");
+  if (panel) panel.classList.add("open");
+  renderBreadthPanel();
+}
+
+function closeBreadthPanel() {
+  breadthPanelOpen = false;
+  const panel = document.getElementById("breadth-panel");
+  if (panel) panel.classList.remove("open");
+}
+
+function onBreadthPanelBackdrop(e) {
+  if (e.target.id === "breadth-panel") closeBreadthPanel();
+}
+
+function buildGexSummaryCard(m) {
+  const card = document.createElement("div");
+  const isWarn = metricIsWarn(m);
+  const regimeColor = m.regime === "negative" ? "#ff2a85" : "#00ff9d";
+  card.className = "metric-card gex-summary" + (isWarn ? " is-stale" : "");
+  card.style.setProperty("--card-color", m.color || regimeColor);
+  card.onclick = () => openGexPanel();
+
+  if (m.status === "error" || m.value == null) {
+    const errMsg = (m.fetch_error && m.fetch_error.msg) || m.error || t("unreachable");
+    card.innerHTML = `
+      <div class="top-glow-line"></div>
+      <div class="card-head">
+        <div style="min-width:0">
+          <div class="card-title-zh">${esc(metricName(m))}</div>
+          <div class="card-title-en">${esc(t("fetchError"))}</div>
+        </div>
+        <div class="card-seal">${esc(m.kanji || "Γ")}</div>
+      </div>
+      <div style="color:var(--neon-crimson);font-size:12px;">${esc(errMsg)}</div>
+    `;
+    return card;
+  }
+
+  const regime = lang === "en" ? (m.regime_en || m.sub_label_en || "") : (m.regime_zh || m.sub_label || "");
+  const dist = lang === "en" ? (m.distance_label_en || "") : (m.distance_label_zh || "");
+  const okIso = metricLastOkIso(m);
+  const warnTip = isWarn ? metricWarnTooltip(m) : "";
+  const staleMeta = isWarn && okIso
+    ? `<div class="card-stale-meta" title="${esc(warnTip)}">${esc(t("lastOk"))}: ${esc(fmtDualDateTime(okIso))}</div>`
+    : "";
+  const dataDate = m.data_date || m.as_of || "";
+
+  card.innerHTML = `
+    <div class="top-glow-line"></div>
+    <div class="card-head">
+      <div style="min-width:0">
+        <div class="card-title-zh">${esc(metricName(m))}</div>
+        <div class="card-title-en">${esc(metricNameAlt(m))}</div>
+      </div>
+      <div class="card-seal">${esc(m.kanji || "Γ")}</div>
+    </div>
+    <div class="card-mid">
+      <div class="card-val-wrap">
+        <span class="card-val">${esc(m.display_override || fmtVal(m, m.value))}</span>
+        <span class="card-unit">$B / 1%</span>
+      </div>
+    </div>
+    <div class="gex-compact-meta">
+      <span class="gex-regime-pill" style="--pill-color:${regimeColor}">${esc(regime)}</span>
+      <div class="gex-flip-line">${esc(dist)}</div>
+    </div>
+    ${staleMeta}
+    <div class="card-foot">
+      <span>${esc(t("liqExpand"))}</span>
+      <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge("dealer_gex", m)}${isWarn
+        ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(dataDate)}</span>`
+        : `<span>${esc(dataDate)}</span>`}</span>
+    </div>
+  `;
+  return card;
+}
+
+function buildBreadthSummaryCard(m) {
+  const card = document.createElement("div");
+  const isWarn = metricIsWarn(m);
+  const bandColor = m.color || "#00f5ff";
+  card.className = "metric-card breadth-summary" + (isWarn ? " is-stale" : "");
+  card.style.setProperty("--card-color", bandColor);
+  card.onclick = () => openBreadthPanel();
+
+  if (m.status === "error" || m.value == null) {
+    const errMsg = (m.fetch_error && m.fetch_error.msg) || m.error || t("unreachable");
+    card.innerHTML = `
+      <div class="top-glow-line"></div>
+      <div class="card-head">
+        <div style="min-width:0">
+          <div class="card-title-zh">${esc(metricName(m))}</div>
+          <div class="card-title-en">${esc(t("fetchError"))}</div>
+        </div>
+        <div class="card-seal">${esc(m.kanji || "廣")}</div>
+      </div>
+      <div style="color:var(--neon-crimson);font-size:12px;">${esc(errMsg)}</div>
+    `;
+    return card;
+  }
+
+  const band = lang === "en" ? (m.band_en || m.sub_label_en || "") : (m.band_zh || m.sub_label || "");
+  const sign = m.change > 0 ? "+" : "";
+  const deltaTxt = `${sign}${Number(m.change || 0).toFixed(1)} pp`;
+  const okIso = metricLastOkIso(m);
+  const warnTip = isWarn ? metricWarnTooltip(m) : "";
+  const staleMeta = isWarn && okIso
+    ? `<div class="card-stale-meta" title="${esc(warnTip)}">${esc(t("lastOk"))}: ${esc(fmtDualDateTime(okIso))}</div>`
+    : "";
+  const dataDate = m.data_date || m.as_of || "";
+
+  card.innerHTML = `
+    <div class="top-glow-line"></div>
+    <div class="card-head">
+      <div style="min-width:0">
+        <div class="card-title-zh">${esc(metricName(m))}</div>
+        <div class="card-title-en">${esc(metricNameAlt(m))}</div>
+      </div>
+      <div class="card-seal">${esc(m.kanji || "廣")}</div>
+    </div>
+    <div class="card-mid">
+      <div class="card-val-wrap">
+        <span class="card-val">${esc(m.display_override || `${fmtVal(m, m.value)}%`)}</span>
+      </div>
+    </div>
+    <div class="breadth-compact-meta">
+      <span class="breadth-band-pill" style="--pill-color:${chartInk(bandColor)}">${esc(band)}</span>
+      <div class="breadth-delta-line">${esc(deltaTxt)}</div>
+    </div>
+    ${staleMeta}
+    <div class="card-foot">
+      <span>${esc(t("liqExpand"))}</span>
+      <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge("spx_breadth_50", m)}${isWarn
+        ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(dataDate)}</span>`
+        : `<span>${esc(dataDate)}</span>`}</span>
+    </div>
+  `;
+  return card;
+}
+
+function renderGexPanel() {
+  const shell = document.getElementById("gex-panel-shell");
+  if (!shell || !appData) return;
+  const m = (appData.metrics || {}).dealer_gex;
+  if (!m) {
+    closeGexPanel();
+    return;
+  }
+  const isWarn = metricIsWarn(m);
+  if (m.status === "error" || m.value == null) {
+    const errMsg = (m.fetch_error && m.fetch_error.msg) || m.error || t("unreachable");
+    shell.innerHTML = `
+      <div class="gex-header">
+        <div class="gex-title-group">
+          <div class="card-seal">${esc(m.kanji || "Γ")}</div>
+          <div style="min-width:0">
+            <div class="card-title-zh">${esc(metricName(m))}</div>
+            <div class="card-title-en">${esc(metricNameAlt(m))} · ${esc(t("fetchError"))}</div>
+          </div>
+        </div>
+        <button type="button" class="liq-close" onclick="closeGexPanel()">${esc(t("liqClose"))}</button>
+      </div>
+      <div style="color:var(--neon-crimson);font-size:12px;">${esc(errMsg)}</div>
+    `;
+    return;
+  }
+
+  const regime = lang === "en" ? (m.regime_en || "") : (m.regime_zh || "");
+  const note = lang === "en" ? (m.note_en || metricNote("dealer_gex")) : (m.note_zh || metricNote("dealer_gex"));
+  const buckets = Array.isArray(m.buckets) ? m.buckets : [];
+  const history = Array.isArray(m.history) ? m.history : [];
+  const dataDate = m.data_date || m.as_of || "";
+  const warnTip = isWarn ? metricWarnTooltip(m) : "";
+
+  const bucketRows = buckets.map(b => `
+    <tr>
+      <td>${esc(b.key || "")}</td>
+      <td>${b.net_gex == null ? "—" : Number(b.net_gex).toFixed(2)}</td>
+      <td>${b.flip == null ? "—" : Number(b.flip).toFixed(1)}</td>
+      <td>${b.contracts == null ? "—" : Number(b.contracts)}</td>
+    </tr>
+  `).join("");
+
+  const histRows = history.slice().reverse().slice(0, 30).map(h => `
+    <tr>
+      <td>${esc(h.date || "")}</td>
+      <td>${h.net_gex == null && h.value == null ? "—" : Number(h.net_gex != null ? h.net_gex : h.value).toFixed(2)}</td>
+      <td>${h.flip == null ? "—" : Number(h.flip).toFixed(1)}</td>
+    </tr>
+  `).join("");
+
+  shell.innerHTML = `
+    <div class="gex-header">
+      <div class="gex-title-group">
+        <div class="card-seal">${esc(m.kanji || "Γ")}</div>
+        <div style="min-width:0">
+          <div class="card-title-zh">${esc(metricName(m))}</div>
+          <div class="card-title-en">${esc(metricNameAlt(m))}</div>
+          <div class="jmic-meta-row">
+            <span class="gex-regime-pill" style="--pill-color:${m.regime === "negative" ? "#ff2a85" : "#00ff9d"}">${esc(regime)}</span>
+            <span>${esc(m.source || "Cboe Delayed Options")}</span>
+            <span>${esc(dataDate)}${isWarn ? ` · ${esc(metricWarnLabel(m))}` : ""}</span>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="liq-close" onclick="closeGexPanel()">${esc(t("liqClose"))}</button>
+    </div>
+    <div class="gex-stat-grid">
+      <div class="gex-stat"><span class="lbl">${esc(t("gexNet"))}</span><span class="val">${Number(m.value).toFixed(2)} $B/1%</span></div>
+      <div class="gex-stat"><span class="lbl">${esc(t("gexFlip"))}</span><span class="val">${m.flip == null ? "—" : Number(m.flip).toFixed(1)}</span></div>
+      <div class="gex-stat"><span class="lbl">${esc(t("gexDist"))}</span><span class="val">${m.distance_to_flip_pct == null ? "—" : `${Number(m.distance_to_flip_pct) >= 0 ? "+" : ""}${Number(m.distance_to_flip_pct).toFixed(1)}%`}</span></div>
+      <div class="gex-stat"><span class="lbl">${esc(t("gexSpot"))}</span><span class="val">${m.spot == null ? "—" : Number(m.spot).toFixed(1)}</span></div>
+      <div class="gex-stat"><span class="lbl">${esc(t("gexCallWall"))}</span><span class="val">${m.call_wall == null ? "—" : Number(m.call_wall).toFixed(0)}</span></div>
+      <div class="gex-stat"><span class="lbl">${esc(t("gexPutWall"))}</span><span class="val">${m.put_wall == null ? "—" : Number(m.put_wall).toFixed(0)}</span></div>
+      <div class="gex-stat"><span class="lbl">${esc(t("gexNear"))} GEX</span><span class="val">${m.net_gex_35d == null ? "—" : Number(m.net_gex_35d).toFixed(2)}</span></div>
+      <div class="gex-stat"><span class="lbl">${esc(t("gexNear"))} Flip</span><span class="val">${m.flip_35d == null ? "—" : Number(m.flip_35d).toFixed(1)}</span></div>
+    </div>
+    <div>
+      <div class="jmic-meta-row" style="margin-bottom:6px"><strong>${esc(t("gexCurve"))}</strong></div>
+      <div class="gex-canvas-wrap">
+        <canvas id="gex-curve-canvas"></canvas>
+        <div class="gex-tooltip" id="gex-curve-tip"></div>
+      </div>
+    </div>
+    <div>
+      <div class="jmic-meta-row" style="margin-bottom:6px"><strong>${esc(t("gexBuckets"))}</strong></div>
+      <table class="gex-bucket-table">
+        <thead><tr><th>Bucket</th><th>Net GEX</th><th>Flip</th><th>N</th></tr></thead>
+        <tbody>${bucketRows || `<tr><td colspan="4">—</td></tr>`}</tbody>
+      </table>
+    </div>
+    <div>
+      <div class="jmic-meta-row" style="margin-bottom:6px"><strong>${esc(t("gexHistory"))}</strong></div>
+      <div class="gex-canvas-wrap" style="height:180px">
+        <canvas id="gex-hist-canvas"></canvas>
+        <div class="gex-tooltip" id="gex-hist-tip"></div>
+      </div>
+      <table class="gex-bucket-table" style="margin-top:8px">
+        <thead><tr><th>Date</th><th>Net GEX</th><th>Flip</th></tr></thead>
+        <tbody>${histRows || `<tr><td colspan="3">${esc(lang === "en" ? "History builds after the first trading day." : "歷史將於首個交易日後累積。")}</td></tr>`}</tbody>
+      </table>
+    </div>
+    <p class="gex-note">${esc(note)}</p>
+    ${isWarn ? `<div class="card-stale-meta" title="${esc(warnTip)}">${esc(t("staleNote"))}</div>` : ""}
+  `;
+
+  requestAnimationFrame(() => {
+    drawGexCurveChart(m);
+    drawGexHistoryChart(m);
+  });
+}
+
+function drawGexCurveChart(m) {
+  const canvas = document.getElementById("gex-curve-canvas");
+  const tip = document.getElementById("gex-curve-tip");
+  if (!canvas) return;
+  const curve = Array.isArray(m.curve) ? m.curve : [];
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 640;
+  const h = canvas.clientHeight || 260;
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (curve.length < 2) {
+    ctx.fillStyle = chartInk("#9aa6c4");
+    ctx.font = "12px monospace";
+    ctx.fillText(lang === "en" ? "Curve unavailable" : "曲線暫無資料", 16, 24);
+    return;
+  }
+  const pad = { l: 48, r: 16, t: 16, b: 28 };
+  const xs = curve.map(p => Number(p.spot));
+  const ys = curve.map(p => Number(p.gex));
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys, 0), maxY = Math.max(...ys, 0);
+  const xScale = v => pad.l + ((v - minX) / (maxX - minX || 1)) * (w - pad.l - pad.r);
+  const yScale = v => pad.t + (1 - (v - minY) / (maxY - minY || 1)) * (h - pad.t - pad.b);
+
+  ctx.strokeStyle = chartInk("rgba(255,255,255,0.12)");
+  ctx.beginPath();
+  ctx.moveTo(pad.l, yScale(0));
+  ctx.lineTo(w - pad.r, yScale(0));
+  ctx.stroke();
+
+  ctx.strokeStyle = chartInk("#00ff9d");
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  curve.forEach((p, i) => {
+    const x = xScale(Number(p.spot));
+    const y = yScale(Number(p.gex));
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  const marks = [
+    { x: m.spot, color: "#00f5ff", label: t("gexSpot") },
+    { x: m.flip, color: "#ffb800", label: t("gexFlip") },
+    { x: m.call_wall, color: "#00ff9d", label: t("gexCallWall") },
+    { x: m.put_wall, color: "#ff2a85", label: t("gexPutWall") }
+  ];
+  marks.forEach(mk => {
+    if (mk.x == null || Number(mk.x) < minX || Number(mk.x) > maxX) return;
+    const x = xScale(Number(mk.x));
+    ctx.strokeStyle = chartInk(mk.color);
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, pad.t);
+    ctx.lineTo(x, h - pad.b);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = chartInk(mk.color);
+    ctx.font = "10px monospace";
+    ctx.fillText(mk.label, x + 3, pad.t + 12);
+  });
+
+  if (tip) {
+    canvas.onmousemove = (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      let best = 0, bestDist = Infinity;
+      curve.forEach((p, i) => {
+        const d = Math.abs(xScale(Number(p.spot)) - mx);
+        if (d < bestDist) { bestDist = d; best = i; }
+      });
+      const p = curve[best];
+      tip.style.display = "block";
+      tip.style.left = Math.min(w - 140, Math.max(8, xScale(Number(p.spot)))) + "px";
+      tip.style.top = "8px";
+      tip.textContent = `Spot ${Number(p.spot).toFixed(0)} · GEX ${Number(p.gex).toFixed(2)}`;
+    };
+    canvas.onmouseleave = () => { tip.style.display = "none"; };
+  }
+}
+
+function drawGexHistoryChart(m) {
+  const canvas = document.getElementById("gex-hist-canvas");
+  const tip = document.getElementById("gex-hist-tip");
+  if (!canvas) return;
+  const history = Array.isArray(m.history) ? m.history : [];
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 640;
+  const h = canvas.clientHeight || 180;
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (history.length < 2) {
+    ctx.fillStyle = chartInk("#9aa6c4");
+    ctx.font = "12px monospace";
+    ctx.fillText(lang === "en" ? "Need ≥2 days for history chart" : "歷史圖需至少 2 個交易日", 16, 24);
+    return;
+  }
+  const pad = { l: 44, r: 14, t: 12, b: 24 };
+  const vals = history.map(p => Number(p.net_gex != null ? p.net_gex : p.value));
+  const minY = Math.min(...vals, 0), maxY = Math.max(...vals, 0);
+  const xScale = i => pad.l + (i / (history.length - 1)) * (w - pad.l - pad.r);
+  const yScale = v => pad.t + (1 - (v - minY) / (maxY - minY || 1)) * (h - pad.t - pad.b);
+  ctx.strokeStyle = chartInk("rgba(255,255,255,0.12)");
+  ctx.beginPath(); ctx.moveTo(pad.l, yScale(0)); ctx.lineTo(w - pad.r, yScale(0)); ctx.stroke();
+  ctx.strokeStyle = chartInk("#b366ff");
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  vals.forEach((v, i) => { const x = xScale(i), y = yScale(v); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+  ctx.stroke();
+  if (tip) {
+    canvas.onmousemove = (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      let best = 0, bestDist = Infinity;
+      history.forEach((_, i) => {
+        const d = Math.abs(xScale(i) - mx);
+        if (d < bestDist) { bestDist = d; best = i; }
+      });
+      const p = history[best];
+      tip.style.display = "block";
+      tip.style.left = Math.min(w - 160, Math.max(8, xScale(best))) + "px";
+      tip.style.top = "8px";
+      tip.textContent = `${p.date} · ${Number(p.net_gex != null ? p.net_gex : p.value).toFixed(2)} · Flip ${p.flip == null ? "—" : Number(p.flip).toFixed(1)}`;
+    };
+    canvas.onmouseleave = () => { tip.style.display = "none"; };
+  }
+}
+
+function renderBreadthPanel() {
+  const shell = document.getElementById("breadth-panel-shell");
+  if (!shell || !appData) return;
+  const m = (appData.metrics || {}).spx_breadth_50;
+  if (!m) {
+    closeBreadthPanel();
+    return;
+  }
+  const isWarn = metricIsWarn(m);
+  if (m.status === "error" || m.value == null) {
+    const errMsg = (m.fetch_error && m.fetch_error.msg) || m.error || t("unreachable");
+    shell.innerHTML = `
+      <div class="breadth-header">
+        <div class="breadth-title-group">
+          <div class="card-seal">${esc(m.kanji || "廣")}</div>
+          <div style="min-width:0">
+            <div class="card-title-zh">${esc(metricName(m))}</div>
+            <div class="card-title-en">${esc(metricNameAlt(m))} · ${esc(t("fetchError"))}</div>
+          </div>
+        </div>
+        <button type="button" class="liq-close" onclick="closeBreadthPanel()">${esc(t("liqClose"))}</button>
+      </div>
+      <div style="color:var(--neon-crimson);font-size:12px;">${esc(errMsg)}</div>
+    `;
+    return;
+  }
+
+  const band = lang === "en" ? (m.band_en || "") : (m.band_zh || "");
+  const note = lang === "en" ? (m.note_en || metricNote("spx_breadth_50")) : (m.note_zh || metricNote("spx_breadth_50"));
+  const dataDate = m.data_date || m.as_of || "";
+  const sign = m.change > 0 ? "+" : "";
+  const divHtml = m.divergence
+    ? `<div class="breadth-div-banner">${esc(t("breadthDiv"))}</div>`
+    : "";
+
+  shell.innerHTML = `
+    <div class="breadth-header">
+      <div class="breadth-title-group">
+        <div class="card-seal">${esc(m.kanji || "廣")}</div>
+        <div style="min-width:0">
+          <div class="card-title-zh">${esc(metricName(m))}</div>
+          <div class="card-title-en">${esc(metricNameAlt(m))}</div>
+          <div class="jmic-meta-row">
+            <span class="breadth-band-pill" style="--pill-color:${chartInk(m.color || "#00f5ff")}">${esc(band)}</span>
+            <span>${esc(m.source || "Yahoo Finance / S&P 500 Constituents")}</span>
+            <span>${esc(dataDate)}${isWarn ? ` · ${esc(metricWarnLabel(m))}` : ""}</span>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="liq-close" onclick="closeBreadthPanel()">${esc(t("liqClose"))}</button>
+    </div>
+    ${divHtml}
+    <div class="breadth-stat-grid">
+      <div class="breadth-stat"><span class="lbl">% Above 50DMA</span><span class="val">${Number(m.value).toFixed(1)}%</span></div>
+      <div class="breadth-stat"><span class="lbl">1D Δ</span><span class="val">${sign}${Number(m.change || 0).toFixed(1)} pp</span></div>
+      <div class="breadth-stat"><span class="lbl">${esc(t("breadthPct200"))}</span><span class="val">${m.pct_above_200 == null ? "—" : `${Number(m.pct_above_200).toFixed(1)}%`}</span></div>
+      <div class="breadth-stat"><span class="lbl">S&P 500</span><span class="val">${m.spx == null ? "—" : Number(m.spx).toFixed(0)}</span></div>
+    </div>
+    <div class="jmic-meta-row">${esc(t("breadthConfirm"))}</div>
+    <div>
+      <div class="jmic-meta-row" style="margin-bottom:6px"><strong>${esc(t("breadthCurve"))}</strong></div>
+      <div class="breadth-canvas-wrap">
+        <canvas id="breadth-curve-canvas"></canvas>
+        <div class="breadth-tooltip" id="breadth-curve-tip"></div>
+      </div>
+    </div>
+    <p class="breadth-note">${esc(note)}</p>
+  `;
+
+  requestAnimationFrame(() => drawBreadthChart(m));
+}
+
+function drawBreadthChart(m) {
+  const canvas = document.getElementById("breadth-curve-canvas");
+  const tip = document.getElementById("breadth-curve-tip");
+  if (!canvas) return;
+  const history = Array.isArray(m.history) ? m.history : [];
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 640;
+  const h = canvas.clientHeight || 260;
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (history.length < 2) {
+    ctx.fillStyle = chartInk("#9aa6c4");
+    ctx.font = "12px monospace";
+    ctx.fillText(lang === "en" ? "Need ≥2 days for chart" : "圖表需至少 2 個交易日", 16, 24);
+    return;
+  }
+  const pad = { l: 44, r: 48, t: 14, b: 26 };
+  const breadth = history.map(p => Number(p.pct_above_50 != null ? p.pct_above_50 : p.value));
+  const spx = history.map(p => p.spx == null ? null : Number(p.spx));
+  const spxVals = spx.filter(v => v != null);
+  const minB = 0, maxB = 100;
+  const minS = spxVals.length ? Math.min(...spxVals) : 0;
+  const maxS = spxVals.length ? Math.max(...spxVals) : 1;
+  const xScale = i => pad.l + (i / (history.length - 1)) * (w - pad.l - pad.r);
+  const yB = v => pad.t + (1 - (v - minB) / (maxB - minB)) * (h - pad.t - pad.b);
+  const yS = v => pad.t + (1 - (v - minS) / (maxS - minS || 1)) * (h - pad.t - pad.b);
+
+  [20, 50, 80].forEach(lvl => {
+    ctx.strokeStyle = chartInk("rgba(255,255,255,0.16)");
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(pad.l, yB(lvl));
+    ctx.lineTo(w - pad.r, yB(lvl));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = chartInk("#9aa6c4");
+    ctx.font = "10px monospace";
+    ctx.fillText(`${lvl}%`, 8, yB(lvl) + 3);
+  });
+
+  ctx.strokeStyle = chartInk("#00f5ff");
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  breadth.forEach((v, i) => {
+    const x = xScale(i), y = yB(v);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  if (spxVals.length >= 2) {
+    ctx.strokeStyle = chartInk("#ffb800");
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    let started = false;
+    spx.forEach((v, i) => {
+      if (v == null) return;
+      const x = xScale(i), y = yS(v);
+      if (!started) { ctx.moveTo(x, y); started = true; }
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = chartInk("#00f5ff");
+  ctx.font = "10px monospace";
+  ctx.fillText("%50DMA", pad.l, 12);
+  ctx.fillStyle = chartInk("#ffb800");
+  ctx.fillText("SPX", w - pad.r - 28, 12);
+
+  if (tip) {
+    canvas.onmousemove = (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      let best = 0, bestDist = Infinity;
+      history.forEach((_, i) => {
+        const d = Math.abs(xScale(i) - mx);
+        if (d < bestDist) { bestDist = d; best = i; }
+      });
+      const p = history[best];
+      tip.style.display = "block";
+      tip.style.left = Math.min(w - 180, Math.max(8, xScale(best))) + "px";
+      tip.style.top = "8px";
+      const b = Number(p.pct_above_50 != null ? p.pct_above_50 : p.value).toFixed(1);
+      const s = p.spx == null ? "—" : Number(p.spx).toFixed(0);
+      tip.textContent = `${p.date} · ${b}% · SPX ${s}`;
+    };
+    canvas.onmouseleave = () => { tip.style.display = "none"; };
+  }
+}
 
 function openJmicPanel() {
   jmicPanelOpen = true;
@@ -4642,6 +5491,14 @@ function renderCards() {
     if (!showsInCategory(key, m)) continue;
     if (key === "jmic") {
       grid.appendChild(buildJmicSummaryCard(m));
+      continue;
+    }
+    if (key === "dealer_gex") {
+      grid.appendChild(buildGexSummaryCard(m));
+      continue;
+    }
+    if (key === "spx_breadth_50") {
+      grid.appendChild(buildBreadthSummaryCard(m));
       continue;
     }
     const card = document.createElement("div");

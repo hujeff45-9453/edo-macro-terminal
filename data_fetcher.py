@@ -19,10 +19,12 @@ Fetches live market data for:
   13. CBOE VIX3M (^VIX3M via Yahoo Finance)
   14. AAII Investor Sentiment Survey (aaii.com/sentimentsurvey/sent_results)
   15. CBOE Equity Put/Call Ratio (cdn.cboe.com daily options JSON)
-  16. NAAIM Exposure Index (StockCharts !NAAIM; official table is paid after 2026-09)
-  17. FINRA Margin Debt (FINRA monthly series via thetrading.tools CSV)
-  18. Insider Buy/Sell Ratio (GuruFocus USA Overall Market via News RSS)
-  19. BofA Bull & Bear Indicator (BofA Flow Show via Google News + Bing News RSS)
+  16. Dealer Gamma / GEX (cdn-api.cboe.com delayed SPX options; SPY fallback)
+  17. S&P 500 % Above 50-Day MA (Wikipedia constituents + Yahoo daily closes)
+  18. NAAIM Exposure Index (StockCharts !NAAIM; official table is paid after 2026-09)
+  19. FINRA Margin Debt (FINRA monthly series via thetrading.tools CSV)
+  20. Insider Buy/Sell Ratio (GuruFocus USA Overall Market via News RSS)
+  21. BofA Bull & Bear Indicator (BofA Flow Show via Google News + Bing News RSS)
   [Liquidity]  see liquidity.py. SOFR−IORB is the sr3 card, not fetched again.
 """
 
@@ -48,6 +50,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from breadth import fetch_spx_breadth
+from gex import fetch_dealer_gex
 from jmic import fetch_jmic
 from liquidity import (
     attach_liquidity,
@@ -2096,6 +2100,8 @@ def _tasks(prev_metrics: dict[str, Any]) -> dict[str, Any]:
         ),
         "aaii": lambda: fetch_aaii_sentiment(),
         "cboe_pcr": lambda: fetch_cboe_equity_pcr(),
+        "dealer_gex": lambda: fetch_dealer_gex(prev_metrics.get("dealer_gex")),
+        "spx_breadth_50": lambda: fetch_spx_breadth(prev_metrics.get("spx_breadth_50")),
         "naaim": lambda: fetch_naaim_exposure(),
         "margin_debt": lambda: fetch_finra_margin_debt(),
         "insider_ratio": lambda: fetch_insider_ratio(prev_metrics.get("insider_ratio")),

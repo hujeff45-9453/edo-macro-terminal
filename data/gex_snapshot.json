@@ -1,0 +1,412 @@
+{
+  "key": "dealer_gex",
+  "category": "sentiment",
+  "symbol": "SPX",
+  "name_zh": "\u505a\u5e02\u5546 Gamma",
+  "name_en": "DEALER GAMMA",
+  "kanji": "\u0393",
+  "unit": "$B/1%",
+  "decimals": 2,
+  "color": "#ff2a85",
+  "value": -15.7253,
+  "display_override": "-15.73",
+  "prev_value": -15.7253,
+  "change": 0.0,
+  "change_pct": 0.0,
+  "delta_unit": "$B",
+  "high_period": -15.7253,
+  "low_period": -23.4422,
+  "as_of": "2026-12-17",
+  "data_date": "2026-12-17",
+  "source": "Cboe Delayed Options (SPX)",
+  "status": "ok",
+  "chart_style": "long",
+  "sub_label": "\u8ca0 Gamma \u00b7 \u653e\u5927",
+  "sub_label_en": "Negative Gamma \u00b7 Amplifying",
+  "regime": "negative",
+  "regime_zh": "\u8ca0 Gamma \u00b7 \u653e\u5927",
+  "regime_en": "Negative Gamma \u00b7 Amplifying",
+  "spot": 7196.6,
+  "flip": 7237.36,
+  "distance_to_flip_pct": -0.56,
+  "distance_label_zh": "\u8ddd Flip -0.6%",
+  "distance_label_en": "vs Flip -0.6%",
+  "call_wall": 7200.0,
+  "put_wall": 7000.0,
+  "net_gex_35d": -1.6979,
+  "flip_35d": 7209.78,
+  "buckets": [
+    {
+      "key": "0DTE",
+      "label_zh": "0DTE",
+      "label_en": "0DTE",
+      "net_gex": 10.0711,
+      "flip": 6982.3,
+      "contracts": 528
+    },
+    {
+      "key": "1-7D",
+      "label_zh": "1-7D",
+      "label_en": "1-7D",
+      "net_gex": 2.7772,
+      "flip": 7173.73,
+      "contracts": 4053
+    },
+    {
+      "key": "8-35D",
+      "label_zh": "8-35D",
+      "label_en": "8-35D",
+      "net_gex": -14.5463,
+      "flip": 7314.36,
+      "contracts": 6963
+    },
+    {
+      "key": ">35D",
+      "label_zh": ">35D",
+      "label_en": ">35D",
+      "net_gex": -14.0274,
+      "flip": 7388.84,
+      "contracts": 14273
+    }
+  ],
+  "curve": [
+    {
+      "spot": 5757.28,
+      "gex": -70.4082
+    },
+    {
+      "spot": 5793.26,
+      "gex": -72.7871
+    },
+    {
+      "spot": 5829.25,
+      "gex": -75.1703
+    },
+    {
+      "spot": 5865.23,
+      "gex": -77.5464
+    },
+    {
+      "spot": 5901.21,
+      "gex": -79.9033
+    },
+    {
+      "spot": 5937.2,
+      "gex": -82.2294
+    },
+    {
+      "spot": 5973.18,
+      "gex": -84.5131
+    },
+    {
+      "spot": 6009.16,
+      "gex": -86.7434
+    },
+    {
+      "spot": 6045.14,
+      "gex": -88.9104
+    },
+    {
+      "spot": 6081.13,
+      "gex": -91.0051
+    },
+    {
+      "spot": 6117.11,
+      "gex": -93.0199
+    },
+    {
+      "spot": 6153.09,
+      "gex": -94.9486
+    },
+    {
+      "spot": 6189.08,
+      "gex": -96.7866
+    },
+    {
+      "spot": 6225.06,
+      "gex": -98.5306
+    },
+    {
+      "spot": 6261.04,
+      "gex": -100.1791
+    },
+    {
+      "spot": 6297.03,
+      "gex": -101.7321
+    },
+    {
+      "spot": 6333.01,
+      "gex": -103.1911
+    },
+    {
+      "spot": 6368.99,
+      "gex": -104.5589
+    },
+    {
+      "spot": 6404.97,
+      "gex": -105.8387
+    },
+    {
+      "spot": 6440.96,
+      "gex": -107.0341
+    },
+    {
+      "spot": 6476.94,
+      "gex": -108.147
+    },
+    {
+      "spot": 6512.92,
+      "gex": -109.1761
+    },
+    {
+      "spot": 6548.91,
+      "gex": -110.1142
+    },
+    {
+      "spot": 6584.89,
+      "gex": -110.9453
+    },
+    {
+      "spot": 6620.87,
+      "gex": -111.6412
+    },
+    {
+      "spot": 6656.86,
+      "gex": -112.1576
+    },
+    {
+      "spot": 6692.84,
+      "gex": -112.4314
+    },
+    {
+      "spot": 6728.82,
+      "gex": -112.3774
+    },
+    {
+      "spot": 6764.8,
+      "gex": -111.8867
+    },
+    {
+      "spot": 6800.79,
+      "gex": -110.8263
+    },
+    {
+      "spot": 6836.77,
+      "gex": -109.0404
+    },
+    {
+      "spot": 6872.75,
+      "gex": -106.3536
+    },
+    {
+      "spot": 6908.74,
+      "gex": -102.5764
+    },
+    {
+      "spot": 6944.72,
+      "gex": -97.5111
+    },
+    {
+      "spot": 6980.7,
+      "gex": -90.9614
+    },
+    {
+      "spot": 7016.69,
+      "gex": -82.7501
+    },
+    {
+      "spot": 7052.67,
+      "gex": -72.7527
+    },
+    {
+      "spot": 7088.65,
+      "gex": -60.9512
+    },
+    {
+      "spot": 7124.63,
+      "gex": -47.4838
+    },
+    {
+      "spot": 7160.62,
+      "gex": -32.6317
+    },
+    {
+      "spot": 7196.6,
+      "gex": -17.0981
+    },
+    {
+      "spot": 7232.58,
+      "gex": -1.9148
+    },
+    {
+      "spot": 7268.57,
+      "gex": 12.5041
+    },
+    {
+      "spot": 7304.55,
+      "gex": 25.6388
+    },
+    {
+      "spot": 7340.53,
+      "gex": 37.0794
+    },
+    {
+      "spot": 7376.52,
+      "gex": 46.7942
+    },
+    {
+      "spot": 7412.5,
+      "gex": 55.0203
+    },
+    {
+      "spot": 7448.48,
+      "gex": 62.1447
+    },
+    {
+      "spot": 7484.46,
+      "gex": 68.5847
+    },
+    {
+      "spot": 7520.45,
+      "gex": 74.6967
+    },
+    {
+      "spot": 7556.43,
+      "gex": 80.7292
+    },
+    {
+      "spot": 7592.41,
+      "gex": 86.8174
+    },
+    {
+      "spot": 7628.4,
+      "gex": 93.0025
+    },
+    {
+      "spot": 7664.38,
+      "gex": 99.2593
+    },
+    {
+      "spot": 7700.36,
+      "gex": 105.5209
+    },
+    {
+      "spot": 7736.35,
+      "gex": 111.6963
+    },
+    {
+      "spot": 7772.33,
+      "gex": 117.6828
+    },
+    {
+      "spot": 7808.31,
+      "gex": 123.3742
+    },
+    {
+      "spot": 7844.29,
+      "gex": 128.6665
+    },
+    {
+      "spot": 7880.28,
+      "gex": 133.4626
+    },
+    {
+      "spot": 7916.26,
+      "gex": 137.677
+    },
+    {
+      "spot": 7952.24,
+      "gex": 141.2384
+    },
+    {
+      "spot": 7988.23,
+      "gex": 144.092
+    },
+    {
+      "spot": 8024.21,
+      "gex": 146.2014
+    },
+    {
+      "spot": 8060.19,
+      "gex": 147.549
+    },
+    {
+      "spot": 8096.18,
+      "gex": 148.136
+    },
+    {
+      "spot": 8132.16,
+      "gex": 147.981
+    },
+    {
+      "spot": 8168.14,
+      "gex": 147.1194
+    },
+    {
+      "spot": 8204.12,
+      "gex": 145.6003
+    },
+    {
+      "spot": 8240.11,
+      "gex": 143.4845
+    },
+    {
+      "spot": 8276.09,
+      "gex": 140.8414
+    },
+    {
+      "spot": 8312.07,
+      "gex": 137.746
+    },
+    {
+      "spot": 8348.06,
+      "gex": 134.276
+    },
+    {
+      "spot": 8384.04,
+      "gex": 130.5088
+    },
+    {
+      "spot": 8420.02,
+      "gex": 126.5191
+    },
+    {
+      "spot": 8456.01,
+      "gex": 122.3768
+    },
+    {
+      "spot": 8491.99,
+      "gex": 118.1458
+    },
+    {
+      "spot": 8527.97,
+      "gex": 113.8822
+    },
+    {
+      "spot": 8563.95,
+      "gex": 109.6343
+    },
+    {
+      "spot": 8599.94,
+      "gex": 105.4422
+    },
+    {
+      "spot": 8635.92,
+      "gex": 101.3378
+    }
+  ],
+  "contract_count": 25817,
+  "iv_imputed_count": 2027,
+  "note_zh": "\u4f9d\u672a\u5e73\u5009\u91cf\u4f30\u7b97\uff0c\u5047\u8a2d\u505a\u5e02\u5546\u591a Call\u3001\u7a7a Put\uff1b\u4e0d\u4ee3\u8868\u505a\u5e02\u5546\u771f\u5be6\u6301\u5009\u3002\u53ea\u53cd\u6620\u6ce2\u52d5\u72c0\u614b\uff0c\u4e0d\u662f\u6f32\u8dcc\u65b9\u5411\u8a0a\u865f\u3002",
+  "note_en": "Estimated from open interest assuming dealers are long calls and short puts; not actual dealer positions. Volatility-regime gauge, not a directional signal.",
+  "history": [
+    {
+      "date": "2026-12-17",
+      "value": -15.7253,
+      "net_gex": -15.7253,
+      "flip": 7237.36,
+      "high": -15.7253,
+      "low": -15.7253
+    }
+  ]
+}
