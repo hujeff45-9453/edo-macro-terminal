@@ -11,9 +11,23 @@ BUILD = (ROOT / "build_static.py").read_text(encoding="utf-8")
 
 
 class ThemeStaticTests(unittest.TestCase):
-    def test_service_worker_cache_is_v7(self):
-        self.assertIn("const CACHE_NAME = 'edo-macro-v7';", BUILD)
-        self.assertNotIn("edo-macro-v6", BUILD)
+    def test_service_worker_cache_is_v8(self):
+        self.assertIn("const CACHE_NAME = 'edo-macro-v8';", BUILD)
+        self.assertNotIn("edo-macro-v7", BUILD)
+
+    def test_gex_and_breadth_compact_panels(self):
+        self.assertIn("function buildGexSummaryCard(", HTML)
+        self.assertIn("function buildBreadthSummaryCard(", HTML)
+        self.assertIn('id="gex-panel"', HTML)
+        self.assertIn('id="breadth-panel"', HTML)
+        self.assertIn("function openGexPanel()", HTML)
+        self.assertIn("function openBreadthPanel()", HTML)
+        self.assertIn('[data-theme="sumi"] .gex-panel-shell', HTML)
+        self.assertIn('[data-theme="sumi"] .breadth-panel-shell', HTML)
+        self.assertIn("dealer_gex", HTML)
+        self.assertIn("spx_breadth_50", HTML)
+        self.assertIn("drawGexCurveChart", HTML)
+        self.assertIn("drawBreadthChart", HTML)
 
     def test_jmic_compact_default_and_detail_panel(self):
         # Default JMIC card uses the uniform 196px grid cell (not full-width grid-column: 1 / -1)
