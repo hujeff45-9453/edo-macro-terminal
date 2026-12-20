@@ -6,12 +6,17 @@ import unittest
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from unittest import mock
+
+import liquidity
 from liquidity import (
     attach_liquidity,
     band_of,
     build_composite,
     fred_points_to_billions,
+    fred_series_points,
     money_label,
+    parse_fred_graph_csv,
     parse_tga_rows,
     score_from_z,
 )
@@ -168,6 +173,49 @@ class ParserTests(unittest.TestCase):
             fred_points_to_billions("WALCL", [("2026-12-02", 6700)])
         rrp = fred_points_to_billions("RRPONTSYD", [("2026-12-08", 0.481)])
         self.assertEqual(rrp[0][1], 0.481)
+
+    def test_alfred_vintage_header_is_accepted(self):
+        text = "observation_date,NFCI_20261219\n2026-12-04,-0.441\n2026-12-11,-0.433\n"
+        points = parse_fred_graph_csv(text, "NFCI")
+        self.assertEqual(points[-1], ("2026-12-11", -0.433))
+
+    def test_html_access_denied_is_rejected(self):
+        html = "<HTML><HEAD>\n<TITLE>Access Denied</TITLE>\n</HEAD><BODY>no</BODY></HTML>"
+        with self.assertRaises(ValueError):
+            parse_fred_graph_csv(html, "WALCL")
+
+
+class FredFallbackTests(unittest.TestCase):
+    def test_fred_403_falls_back_to_alfred_csv(self):
+        alfred = "observation_date,RPONTSYD_20261218\n2026-12-17,0.0\n2026-12-18,0.001\n"
+
+        def fake_get(url, timeout=40, attempts=4):
+            if "://fred.stlouisfed.org/" in url:
+                raise liquidity.urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+            if "://alfred.stlouisfed.org/" in url:
+                return alfred.encode("utf-8")
+            raise AssertionError(url)
+
+        with mock.patch.object(liquidity, "_http_get", side_effect=fake_get):
+            points, origin = fred_series_points("RPONTSYD", "2026-12-01")
+        self.assertEqual(origin, "alfred")
+        self.assertEqual(points[-1], ("2026-12-18", 0.001))
+
+    def test_fetch_nfci_labels_alfred_fallback(self):
+        from datetime import date, timedelta
+
+        day = date(2024, 1, 5)
+        points = []
+        while day <= date(2026, 12, 11):
+            points.append((day.isoformat(), -0.433))
+            day += timedelta(days=7)
+
+        with mock.patch.object(liquidity, "fred_series_points", return_value=(points, "alfred")):
+            metric = liquidity.fetch_nfci()
+        self.assertEqual(metric["fallback"], "alfred")
+        self.assertIn("ALFRED NFCI", metric["source"])
+        self.assertEqual(metric["as_of"], "2026-12-11")
+        self.assertEqual(metric["value"], -0.433)
 
 
 class PublishWindowTests(unittest.TestCase):

@@ -62,6 +62,7 @@ from liquidity import (
     fetch_srf,
     fetch_tga,
     fetch_walcl,
+    fred_series_points,
 )
 from refresh_plan import (
     LIVE_KEYS,
@@ -306,10 +307,6 @@ def fetch_yahoo_series(
 
     regular_ts = meta.get("regularMarketTime")
     regular_price = meta.get("regularMarketPrice")
-    if meta.get("hasPrePostMarketData"):
-        regular_ts, regular_price = _prefer_extended_quote(
-            regular_ts, regular_price, _yahoo_intraday_last(symbol)
-        )
 
     now_utc = datetime.now(timezone.utc)
     spec = SPECS.get(key)
@@ -321,6 +318,22 @@ def fetch_yahoo_series(
         else last_published_trading_day(now_utc).isoformat()
     )
     quote_age = (now_utc.timestamp() - float(regular_ts)) if isinstance(regular_ts, (int, float)) else float("inf")
+    # Futures often omit hasPrePostMarketData even though Globex is live.
+    # Pull the 1-minute bar when the session is open and the regular stamp is old,
+    # including the first minutes after the Sunday reopen.
+    if meta.get("hasPrePostMarketData") or (open_now and quote_age > 20 * 60):
+        before_ts = regular_ts
+        regular_ts, regular_price = _prefer_extended_quote(
+            regular_ts, regular_price, _yahoo_intraday_last(symbol)
+        )
+        if regular_ts != before_ts:
+            fallbacks.append("1m")
+            prelim_day = et_day_from_unix(regular_ts) if regular_ts else prelim_day
+            quote_age = (
+                (now_utc.timestamp() - float(regular_ts))
+                if isinstance(regular_ts, (int, float))
+                else float("inf")
+            )
     if regular_ts is None or prelim_day < expected_day or (open_now and quote_age > 20 * 60):
         spark = _yahoo_spark_quote(symbol)
         if spark is not None:
@@ -557,23 +570,11 @@ def _nyfed_effr_daily(start: str, end: str) -> list[dict[str, Any]]:
 
 
 def _fred_dff_daily(start: str) -> list[dict[str, Any]]:
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF&cosd={start}"
-    text = _http_get(url, timeout=25, user_agent=None).decode("utf-8-sig", "ignore")
-    rows = list(csv.reader(io.StringIO(text)))
-    if len(rows) < 2 or "DFF" not in {h.strip() for h in rows[0]}:
-        raise ValueError("FRED DFF CSV was not an EFFR series")
+    points, _origin = fred_series_points("DFF", start)
     daily: list[dict[str, Any]] = []
-    for row in rows[1:]:
-        if len(row) < 2:
-            continue
-        raw_val = row[1].strip()
-        if not raw_val or raw_val == ".":
-            continue
-        try:
-            v = round(float(raw_val), 2)
-        except ValueError:
-            continue
-        daily.append({"date": row[0].strip(), "value": v, "high": v, "low": v})
+    for day, raw_val in points:
+        v = round(float(raw_val), 2)
+        daily.append({"date": day, "value": v, "high": v, "low": v})
     if not daily:
         raise ValueError("FRED DFF had no observations")
     return daily
@@ -1458,23 +1459,7 @@ def _yield_metric(
 
 def _fred_dgs2_points() -> list[tuple[str, float]]:
     start = (datetime.now(timezone.utc).date() - timedelta(days=400)).isoformat()
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2&cosd={start}"
-    # A browser User-Agent makes this endpoint stall. Omit it.
-    text = _http_get(url, timeout=25, user_agent=None).decode("utf-8-sig", "ignore")
-    rows = list(csv.reader(io.StringIO(text)))
-    if len(rows) < 2 or "DGS2" not in {h.strip() for h in rows[0]}:
-        raise ValueError("FRED DGS2 CSV was not a yield series")
-    points: list[tuple[str, float]] = []
-    for row in rows[1:]:
-        if len(row) < 2:
-            continue
-        raw_val = row[1].strip()
-        if not raw_val or raw_val == ".":
-            continue
-        try:
-            points.append((row[0].strip(), float(raw_val)))
-        except ValueError:
-            continue
+    points, _origin = fred_series_points("DGS2", start)
     if not points:
         raise ValueError("FRED DGS2 had no observations")
     return points
@@ -1693,11 +1678,32 @@ def fetch_futures_curve(
             meta, bars, host = _yahoo_daily_bars(symbol, "6mo")
         except Exception:
             return None
-        price = round(bars[-1]["close"], 4)
+        quote_ts = meta.get("regularMarketTime")
+        live_price = meta.get("regularMarketPrice")
+        now_utc = datetime.now(timezone.utc)
+        quote_age = (
+            (now_utc.timestamp() - float(quote_ts))
+            if isinstance(quote_ts, (int, float))
+            else float("inf")
+        )
+        if session_open("globex", now_utc) and quote_age > 20 * 60:
+            intra = _yahoo_intraday_last(symbol)
+            quote_ts, live_price = _prefer_extended_quote(quote_ts, live_price, intra)
+            spark = _yahoo_spark_quote(symbol)
+            if spark is not None:
+                spark_ts, spark_price, spark_host = spark
+                if quote_ts is None or spark_ts > int(quote_ts):
+                    quote_ts = spark_ts
+                    live_price = spark_price
+                    host = spark_host
+        price = round(float(live_price if live_price is not None else bars[-1]["close"]), 4)
         prev_price = round(bars[-2]["close"], 4) if len(bars) >= 2 else None
         volume = bars[-1].get("volume")
         if volume is None:
             volume = meta.get("regularMarketVolume")
+        as_of = bars[-1]["date"]
+        if quote_ts:
+            as_of = et_day_from_unix(quote_ts)
         history = []
         for bar in bars:
             history.append({
@@ -1711,8 +1717,8 @@ def fetch_futures_curve(
             "contract_month": contract_month,
             "price": price,
             "implied_rate": round(100.0 - price, 4),
-            "as_of": bars[-1]["date"],
-            "quote_ts": _unix_to_iso(meta.get("regularMarketTime")),
+            "as_of": as_of,
+            "quote_ts": _unix_to_iso(quote_ts),
             "market_state": meta.get("marketState"),
             "prev_price": prev_price,
             "prev_implied_rate": round(100.0 - prev_price, 4) if prev_price is not None else None,
@@ -1752,6 +1758,11 @@ def fetch_futures_curve(
     prev = front["prev_implied_rate"] if front["prev_implied_rate"] is not None else current
     change = current - float(prev)
     change_pct = (change / float(prev) * 100.0) if prev else 0.0
+    newest_quote_ts = front.get("quote_ts")
+    for row in contracts:
+        stamp = row.get("quote_ts")
+        if stamp and (newest_quote_ts is None or str(stamp) > str(newest_quote_ts)):
+            newest_quote_ts = stamp
     # Yahoo's daily chart for SR3*.CME (and sometimes a new serial) returns a
     # single timestamp that is only the latest quote. A one-point "history"
     # draws as a dot and is not a series, so drop stubs.
@@ -1783,7 +1794,7 @@ def fetch_futures_curve(
         "high_period": round(max(vals), 4),
         "low_period": round(min(vals), 4),
         "as_of": front["as_of"],
-        "quote_ts": front.get("quote_ts"),
+        "quote_ts": newest_quote_ts or front.get("quote_ts"),
         "market_state": front.get("market_state"),
         "source": f"{source} (query2 fallback)" if used_query2 else source,
         "status": "ok",
@@ -1800,8 +1811,11 @@ def fetch_futures_curve(
 _CRUDE_PRICE_MIN = 5.0
 _CRUDE_PRICE_MAX = 400.0
 _CRUDE_CURVE_KEEP = 6
-_CRUDE_CURVE_PROBE = 8
+# Probe past the six kept months so a rolled front can be dropped and the
+# strip still fills M1–M6. Brent often lists one month later than WTI.
+_CRUDE_CURVE_PROBE = 12
 _CRUDE_CURVE_STALE_DAYS = 7
+_CRUDE_HEADLINE_MATCH = 0.05
 
 
 def crude_contract_candidates(
@@ -1828,6 +1842,119 @@ def crude_contract_candidates(
             month = 1
             year += 1
     return specs
+
+
+def _prev_listed_session(day: date) -> date:
+    day = day - timedelta(days=1)
+    while not is_trading_day(day):
+        day -= timedelta(days=1)
+    return day
+
+
+def crude_last_trading_day(root: str, contract_month: str) -> date | None:
+    """Exchange last-trade date for a WTI (`CL`) or Brent (`BZ`) delivery month.
+
+    WTI: three business days before the 25th calendar day of the month before
+    delivery (or before the last business day preceding the 25th).
+    Brent: last business day of the second month preceding delivery.
+    """
+    try:
+        year = int(str(contract_month)[:4])
+        month = int(str(contract_month)[5:7])
+    except (TypeError, ValueError):
+        return None
+    if not 1 <= month <= 12:
+        return None
+    root = str(root or "").upper()
+    if root == "CL":
+        prev_month = month - 1
+        prev_year = year
+        if prev_month == 0:
+            prev_month = 12
+            prev_year -= 1
+        pivot = date(prev_year, prev_month, 25)
+        if not is_trading_day(pivot):
+            pivot = _prev_listed_session(pivot + timedelta(days=1))
+        last = pivot
+        for _ in range(3):
+            last = _prev_listed_session(last)
+        return last
+    if root == "BZ":
+        exp_month = month - 2
+        exp_year = year
+        while exp_month <= 0:
+            exp_month += 12
+            exp_year -= 1
+        last = date(exp_year, exp_month, calendar.monthrange(exp_year, exp_month)[1])
+        while not is_trading_day(last):
+            last -= timedelta(days=1)
+        return last
+    return None
+
+
+def _contract_expired(root: str, contract_month: str, today: date) -> bool:
+    last = crude_last_trading_day(root, contract_month)
+    return last is not None and today > last
+
+
+def align_crude_contracts_to_headline(
+    contracts: list[dict[str, Any]],
+    headline_price: Any,
+    *,
+    headline_ts: str | None = None,
+    match_tol: float = _CRUDE_HEADLINE_MATCH,
+) -> list[dict[str, Any]]:
+    """Drop nearby months until M1 matches the continuous headline quote.
+
+    Yahoo ``CL=F`` / ``BZ=F`` roll to the next listed month while the previous
+    month can still print. The curve should start at that active front.
+    """
+    if not contracts:
+        return []
+    try:
+        headline = float(headline_price)
+    except (TypeError, ValueError):
+        return list(contracts)
+    if not math.isfinite(headline):
+        return list(contracts)
+    best_i: int | None = None
+    best_key: tuple[float, float, int] | None = None
+    for idx, row in enumerate(contracts):
+        try:
+            price = float(row.get("price"))
+        except (TypeError, ValueError):
+            continue
+        diff = abs(price - headline)
+        if diff > float(match_tol):
+            continue
+        ts_gap = 0.0
+        if headline_ts and row.get("quote_ts"):
+            ts_gap = 0.0 if str(row.get("quote_ts")) == str(headline_ts) else 1.0
+        key = (diff, ts_gap, idx)
+        if best_key is None or key < best_key:
+            best_key = key
+            best_i = idx
+    if best_i is None:
+        return list(contracts)
+    return list(contracts[best_i:])
+
+
+def drop_inactive_crude_front(
+    contracts: list[dict[str, Any]],
+    headline_as_of: str | None,
+) -> list[dict[str, Any]]:
+    """Drop leading months whose last trade is behind the headline session."""
+    if not contracts or not headline_as_of:
+        return list(contracts)
+    head = str(headline_as_of)[:10]
+    idx = 0
+    while idx < len(contracts) - 1:
+        as_of = str(contracts[idx].get("as_of") or "")[:10]
+        if as_of and as_of < head:
+            idx += 1
+            continue
+        break
+    return list(contracts[idx:])
 
 
 def _crude_price_ok(price: Any) -> bool:
@@ -1933,18 +2060,70 @@ def _usable_crude_curve(curve: Any) -> bool:
     return all(_crude_price_ok((c or {}).get("price")) for c in contracts)
 
 
+def _curve_contracts_from_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    contracts = []
+    for row in rows:
+        contracts.append({
+            "symbol": row["symbol"],
+            "contract_month": row["contract_month"],
+            "price": row["price"],
+            "as_of": row["as_of"],
+            "quote_ts": row.get("quote_ts"),
+        })
+    return contracts
+
+
+def prune_crude_curve_rows(
+    rows: list[dict[str, Any]],
+    root: str,
+    *,
+    today: date | None = None,
+    headline_price: Any = None,
+    headline_as_of: str | None = None,
+    headline_ts: str | None = None,
+    keep: int = _CRUDE_CURVE_KEEP,
+) -> list[dict[str, Any]]:
+    """Keep the active front plus deferred months, aligned to the headline."""
+    if today is None:
+        today = datetime.now(timezone.utc).date()
+    live = [
+        row for row in rows
+        if not _contract_expired(root, str(row.get("contract_month") or ""), today)
+    ]
+    if not live:
+        live = list(rows)
+    newest = max(datetime.strptime(str(r["as_of"])[:10], "%Y-%m-%d").date() for r in live)
+    fresh = [
+        row for row in live
+        if (newest - datetime.strptime(str(row["as_of"])[:10], "%Y-%m-%d").date()).days <= _CRUDE_CURVE_STALE_DAYS
+    ]
+    fresh.sort(key=lambda r: r["contract_month"])
+    fresh = drop_inactive_crude_front(fresh, headline_as_of)
+    fresh = align_crude_contracts_to_headline(
+        fresh, headline_price, headline_ts=headline_ts
+    )
+    return fresh[:keep]
+
+
 def fetch_crude_forward_curve(
     root: str,
     *,
     today: date | None = None,
     probe: int = _CRUDE_CURVE_PROBE,
     keep: int = _CRUDE_CURVE_KEEP,
+    headline_price: Any = None,
+    headline_as_of: str | None = None,
+    headline_ts: str | None = None,
 ) -> dict[str, Any]:
     """First ``keep`` active monthly contracts for a crude root.
 
     Individual Yahoo misses are skipped. A symbol whose last trade is more
     than a week behind the freshest quoted month is treated as expired.
+    Nearby months that have already rolled off the continuous headline
+    ``CL=F`` / ``BZ=F`` quote are dropped so M1 matches the active front.
     """
+    if today is None:
+        today = datetime.now(timezone.utc).date()
     specs = crude_contract_candidates(root, today=today, months=probe)
 
     def _one(spec: tuple[str, str]) -> dict[str, Any] | None:
@@ -1963,26 +2142,19 @@ def fetch_crude_forward_curve(
     if not loaded:
         raise ValueError(f"No {root} monthly crude quotes from Yahoo")
 
-    newest = max(datetime.strptime(str(r["as_of"])[:10], "%Y-%m-%d").date() for r in loaded)
-    fresh = [
-        row for row in loaded
-        if (newest - datetime.strptime(str(row["as_of"])[:10], "%Y-%m-%d").date()).days <= _CRUDE_CURVE_STALE_DAYS
-    ]
-    fresh.sort(key=lambda r: r["contract_month"])
-    fresh = fresh[:keep]
+    fresh = prune_crude_curve_rows(
+        loaded,
+        root,
+        today=today,
+        headline_price=headline_price,
+        headline_as_of=headline_as_of,
+        headline_ts=headline_ts,
+        keep=keep,
+    )
     if len(fresh) < 2:
         raise ValueError(f"No fresh {root} monthly crude quotes")
     used_query2 = any(row.get("host") == "query2" for row in fresh)
-    contracts = []
-    for row in fresh:
-        item = {
-            "symbol": row["symbol"],
-            "contract_month": row["contract_month"],
-            "price": row["price"],
-            "as_of": row["as_of"],
-            "quote_ts": row.get("quote_ts"),
-        }
-        contracts.append(item)
+    contracts = _curve_contracts_from_rows(fresh)
     curve = summarize_crude_curve(contracts)
     curve["root"] = root
     curve["source"] = (
@@ -1993,6 +2165,42 @@ def fetch_crude_forward_curve(
     if used_query2:
         curve["fallback"] = "query2"
     return curve
+
+
+def realign_crude_curve(
+    curve: dict[str, Any] | None,
+    root: str,
+    *,
+    today: date | None = None,
+    headline_price: Any = None,
+    headline_as_of: str | None = None,
+    headline_ts: str | None = None,
+    keep: int = _CRUDE_CURVE_KEEP,
+) -> dict[str, Any] | None:
+    """Re-prune a stored strip against the current headline quote."""
+    if not isinstance(curve, dict):
+        return None
+    rows = curve.get("contracts")
+    if not isinstance(rows, list) or not rows:
+        return None
+    pruned = prune_crude_curve_rows(
+        [dict(row) for row in rows if isinstance(row, dict)],
+        root,
+        today=today,
+        headline_price=headline_price,
+        headline_as_of=headline_as_of,
+        headline_ts=headline_ts,
+        keep=keep,
+    )
+    if len(pruned) < 2:
+        return None
+    aligned = summarize_crude_curve(_curve_contracts_from_rows(pruned))
+    aligned["root"] = curve.get("root") or root
+    if curve.get("source"):
+        aligned["source"] = curve["source"]
+    if curve.get("fallback"):
+        aligned["fallback"] = curve["fallback"]
+    return aligned
 
 
 def attach_crude_forward_curve(
@@ -2008,12 +2216,31 @@ def attach_crude_forward_curve(
     prev_curve = None
     if isinstance(previous, dict):
         prev_curve = previous.get("forward_curve")
+    headline_price = metric.get("value")
+    headline_as_of = metric.get("as_of")
+    headline_ts = metric.get("quote_ts")
     try:
-        curve = fetch_crude_forward_curve(root)
+        curve = fetch_crude_forward_curve(
+            root,
+            headline_price=headline_price,
+            headline_as_of=str(headline_as_of) if headline_as_of else None,
+            headline_ts=str(headline_ts) if headline_ts else None,
+        )
     except Exception:
         curve = None
     if isinstance(curve, dict) and len(curve.get("contracts") or []) >= _CRUDE_CURVE_KEEP:
         metric["forward_curve"] = curve
+        return metric
+    aligned_prev = realign_crude_curve(
+        prev_curve if isinstance(prev_curve, dict) else None,
+        root,
+        headline_price=headline_price,
+        headline_as_of=str(headline_as_of) if headline_as_of else None,
+        headline_ts=str(headline_ts) if headline_ts else None,
+    )
+    if _usable_crude_curve(aligned_prev) and len((aligned_prev or {}).get("contracts") or []) >= _CRUDE_CURVE_KEEP:
+        metric["forward_curve"] = aligned_prev
+        metric["forward_curve_fallback"] = "previous"
         return metric
     if _usable_crude_curve(prev_curve):
         metric["forward_curve"] = copy.deepcopy(prev_curve)
@@ -2021,6 +2248,9 @@ def attach_crude_forward_curve(
         return metric
     if isinstance(curve, dict) and _usable_crude_curve(curve):
         metric["forward_curve"] = curve
+    elif _usable_crude_curve(aligned_prev):
+        metric["forward_curve"] = aligned_prev
+        metric["forward_curve_fallback"] = "previous"
     return metric
 
 
@@ -2067,29 +2297,14 @@ def _sofr_points(start: str, end: str) -> list[tuple[str, float]]:
     return points
 
 
-def _iorb_points(start: str) -> list[tuple[str, float]]:
+def _iorb_points(start: str) -> tuple[list[tuple[str, float]], str]:
     """FRED IORB is a step: it changes on the FOMC effective date, the day
     after the announcement, and then holds."""
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=IORB&cosd={start}"
-    text = _http_get(url, timeout=25, user_agent=None).decode("utf-8-sig", "ignore")
-    rows = list(csv.reader(io.StringIO(text)))
-    if len(rows) < 2 or "IORB" not in {h.strip() for h in rows[0]}:
-        raise ValueError("FRED IORB CSV was not a rate series")
-    points: list[tuple[str, float]] = []
-    for row in rows[1:]:
-        if len(row) < 2:
-            continue
-        raw_val = row[1].strip()
-        if not raw_val or raw_val == ".":
-            continue
-        try:
-            points.append((row[0].strip(), float(raw_val)))
-        except ValueError:
-            continue
+    points, origin = fred_series_points("IORB", start)
     if not points:
         raise ValueError("FRED IORB had no observations")
     points.sort()
-    return points
+    return points, origin
 
 
 def _rate_on_or_before(rows: list[tuple[str, float]], day: str) -> float | None:
@@ -2135,7 +2350,8 @@ def fetch_sr3() -> dict[str, Any]:
     """
     end = datetime.now(timezone.utc).date()
     start = (end - timedelta(days=1100)).isoformat()
-    history = build_sofr_iorb_history(_sofr_points(start, end.isoformat()), _iorb_points(start))
+    iorb_points, iorb_origin = _iorb_points(start)
+    history = build_sofr_iorb_history(_sofr_points(start, end.isoformat()), iorb_points)
     if len(history) < 2:
         raise ValueError("SOFR−IORB history was empty")
     span_days = (
@@ -2177,7 +2393,7 @@ def fetch_sr3() -> dict[str, Any]:
     curve_en = " · ".join(
         f"{_MONTH_EN[int(c['contract_month'][5:7]) - 1]} {c['implied_rate']:.2f}%" for c in contracts
     )
-    return {
+    metric = {
         "key": "sr3",
         "category": "rates",
         "symbol": "SOFR-IORB",
@@ -2204,7 +2420,11 @@ def fetch_sr3() -> dict[str, Any]:
         "high_period": round(max(vals), 1),
         "low_period": round(min(vals), 1),
         "as_of": latest["date"],
-        "source": "NY Fed SOFR − FRED IORB",
+        "source": (
+            "NY Fed SOFR − ALFRED IORB"
+            if iorb_origin == "alfred"
+            else "NY Fed SOFR − FRED IORB"
+        ),
         "status": "ok",
         "chart_style": "spread",
         "history": history,
@@ -2214,6 +2434,9 @@ def fetch_sr3() -> dict[str, Any]:
         "futures_symbol": front_symbol,
         "futures_as_of": futures_as_of,
     }
+    if iorb_origin == "alfred":
+        metric["fallback"] = "alfred_iorb"
+    return metric
 
 
 # An implied post-meeting rate more than this far from the rate going in is

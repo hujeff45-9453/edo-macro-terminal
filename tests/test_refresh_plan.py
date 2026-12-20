@@ -395,6 +395,45 @@ class LagAndAnnotateTests(unittest.TestCase):
         missing_ts = {"key": "wti", "as_of": "2026-12-06", "value": 84.1}
         self.assertEqual(lag("wti", missing_ts, now)[0], True)
 
+    def test_sunday_globex_open_keeps_friday_close_during_grace(self):
+        # Sunday 2026-12-20 18:00:32 ET == 23:00:32 UTC. Yahoo still showed
+        # Friday's 16:59 ET print, which is older than 90 minutes.
+        now = _at(2026, 12, 20, 23, 0)
+        friday_close = {
+            "key": "wti",
+            "as_of": "2026-12-18",
+            "value": 80.69,
+            "quote_ts": "2026-12-18T21:59:53Z",
+        }
+        self.assertEqual(lag("wti", friday_close, now)[0], False)
+        self.assertEqual(lag("brent", {**friday_close, "key": "brent", "value": 87.80}, now)[0], False)
+        self.assertEqual(lag("zq", {**friday_close, "key": "zq", "value": 4.067}, now)[0], False)
+
+        annotate(friday_close, now, fetched=True)
+        self.assertFalse(friday_close["stale"])
+        self.assertEqual(friday_close["freshness"], "live")
+
+    def test_sunday_globex_after_grace_friday_close_is_stale(self):
+        # 20:30 ET is 150 minutes after the 18:00 reopen.
+        now = _at(2026, 12, 21, 1, 30)
+        friday_close = {
+            "key": "wti",
+            "as_of": "2026-12-18",
+            "value": 80.69,
+            "quote_ts": "2026-12-18T21:59:53Z",
+        }
+        self.assertEqual(lag("wti", friday_close, now)[0], True)
+
+    def test_sunday_grace_does_not_cover_a_missed_thursday_print(self):
+        now = _at(2026, 12, 20, 23, 0)
+        old = {
+            "key": "wti",
+            "as_of": "2026-12-17",
+            "value": 79.10,
+            "quote_ts": "2026-12-17T21:59:53Z",
+        }
+        self.assertEqual(lag("wti", old, now)[0], True)
+
     def test_lag_live_closed_session_checks_last_session_date(self):
         # Saturday 2026-12-05 18:00 UTC: last session close was Friday 2026-12-04.
         now = _at(2026, 12, 5, 18, 0)
