@@ -11,10 +11,25 @@ BUILD = (ROOT / "build_static.py").read_text(encoding="utf-8")
 
 
 class ThemeStaticTests(unittest.TestCase):
-    def test_service_worker_cache_is_v9(self):
-        self.assertIn("const CACHE_NAME = 'edo-macro-v9';", BUILD)
+    def test_service_worker_cache_is_v10(self):
+        self.assertIn("const CACHE_NAME = 'edo-macro-v10';", BUILD)
+        self.assertNotIn("edo-macro-v9", BUILD)
         self.assertNotIn("edo-macro-v8", BUILD)
         self.assertNotIn("edo-macro-v7", BUILD)
+
+    def test_oil_forward_curve_detail_panel(self):
+        self.assertIn('id="oil-curve-panel"', HTML)
+        self.assertIn("function renderOilCurvePanel()", HTML)
+        self.assertIn("function drawOilCurveChart(", HTML)
+        self.assertIn("forward_curve", HTML)
+        self.assertIn("近半年期貨曲線", HTML)
+        self.assertIn("6-month futures curve", HTML)
+        self.assertIn("逆價差", HTML)
+        self.assertIn("正價差", HTML)
+        self.assertIn("Backwardation", HTML)
+        self.assertIn("Contango", HTML)
+        self.assertIn('[data-theme="sumi"] .oil-curve-panel', HTML)
+        self.assertIn('[data-theme="sumi"] .oil-curve-canvas-wrap', HTML)
 
     def test_card_layout_reorder_persistence(self):
         self.assertIn('LAYOUT_STORAGE_KEY = "edo-macro-card-order"', HTML)

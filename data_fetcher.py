@@ -9,8 +9,8 @@ Fetches live market data for:
    5. 30-day Fed Funds futures curve (CBOT ZQ via Yahoo Finance)
    6. SOFR − IORB spread (NY Fed SOFR, FRED IORB); SR3 futures strip kept on the card
   [Energy & Metals]
-   7. WTI Crude Oil (CL=F via Yahoo Finance)
-   8. Brent Crude Oil (BZ=F via Yahoo Finance)
+   7. WTI Crude Oil (CL=F via Yahoo Finance) + 6-month CL monthly curve
+   8. Brent Crude Oil (BZ=F via Yahoo Finance) + 6-month BZ monthly curve
    9. Spot Gold XAU/USD (gold-api.com + GC=F curve)
   10. Spot Silver XAG/USD (gold-api.com + SI=F curve)
   11. Spot Copper HG/USD (gold-api.com + HG=F curve)
@@ -1797,6 +1797,256 @@ def fetch_futures_curve(
     return metric
 
 
+_CRUDE_PRICE_MIN = 5.0
+_CRUDE_PRICE_MAX = 400.0
+_CRUDE_CURVE_KEEP = 6
+_CRUDE_CURVE_PROBE = 8
+_CRUDE_CURVE_STALE_DAYS = 7
+
+
+def crude_contract_candidates(
+    root: str,
+    today: date | None = None,
+    months: int = _CRUDE_CURVE_PROBE,
+) -> list[tuple[str, str]]:
+    """Upcoming monthly Yahoo symbols for WTI (`CL`) or Brent (`BZ`).
+
+    Starts at the current UTC month and walks forward. Expired nearby months
+    404 or print a stale quote and are dropped later, so the strip rolls
+    without a hardcoded front month. Brent usually lists one month later
+    than WTI, which is why the probe is longer than the six contracts kept.
+    """
+    if today is None:
+        today = datetime.now(timezone.utc).date()
+    year, month = today.year, today.month
+    specs: list[tuple[str, str]] = []
+    for _ in range(max(1, int(months))):
+        code = _MONTH_CODE[month - 1]
+        specs.append((f"{year:04d}-{month:02d}", f"{root}{code}{year % 100:02d}.NYM"))
+        month += 1
+        if month == 13:
+            month = 1
+            year += 1
+    return specs
+
+
+def _crude_price_ok(price: Any) -> bool:
+    try:
+        value = float(price)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(value) and _CRUDE_PRICE_MIN <= value <= _CRUDE_PRICE_MAX
+
+
+def _yahoo_crude_contract_quote(symbol: str) -> dict[str, Any] | None:
+    """Latest USD/bbl print for one monthly crude contract. None if unusable."""
+    spark = _yahoo_spark_quote(symbol)
+    if spark is not None:
+        ts, price, host = spark
+        if _crude_price_ok(price):
+            as_of = et_day_from_unix(ts) if ts else datetime.now(timezone.utc).date().isoformat()
+            return {
+                "symbol": symbol,
+                "price": round(float(price), 2),
+                "as_of": as_of,
+                "quote_ts": _unix_to_iso(ts),
+                "host": host,
+            }
+    try:
+        meta, bars, host = _yahoo_daily_bars(symbol, "5d")
+    except Exception:
+        return None
+    if not bars:
+        return None
+    price = bars[-1].get("close")
+    if not _crude_price_ok(price):
+        live = meta.get("regularMarketPrice")
+        if not _crude_price_ok(live):
+            return None
+        price = live
+    as_of = bars[-1]["date"]
+    ts = meta.get("regularMarketTime")
+    if ts:
+        as_of = et_day_from_unix(ts)
+    return {
+        "symbol": symbol,
+        "price": round(float(price), 2),
+        "as_of": as_of,
+        "quote_ts": _unix_to_iso(ts),
+        "host": host,
+    }
+
+
+def _month_label_en(contract_month: str) -> str:
+    try:
+        month = int(str(contract_month)[5:7])
+        year = str(contract_month)[2:4]
+    except (TypeError, ValueError):
+        return str(contract_month)
+    if not 1 <= month <= 12:
+        return str(contract_month)
+    return f"{_MONTH_EN[month - 1]} {year}"
+
+
+def summarize_crude_curve(contracts: list[dict[str, Any]]) -> dict[str, Any]:
+    """M1–M6 calendar spread and curve shape. Spread is M1 minus M6."""
+    if not contracts:
+        return {
+            "structure": None,
+            "m1_m6_spread": None,
+            "contracts": [],
+        }
+    front = float(contracts[0]["price"])
+    labeled: list[dict[str, Any]] = []
+    for idx, row in enumerate(contracts):
+        item = dict(row)
+        price = float(item["price"])
+        item["price"] = round(price, 2)
+        item["spread_vs_m1"] = round(price - front, 2)
+        item["tenor"] = f"M{idx + 1}"
+        item["label_en"] = _month_label_en(str(item.get("contract_month") or ""))
+        labeled.append(item)
+    last = float(labeled[-1]["price"])
+    spread = round(front - last, 2)
+    if last < front - 0.005:
+        structure = "backwardation"
+    elif last > front + 0.005:
+        structure = "contango"
+    else:
+        structure = "flat"
+    as_of = max((str(c.get("as_of") or "") for c in labeled), default="")
+    return {
+        "structure": structure,
+        "m1_m6_spread": spread,
+        "as_of": as_of or None,
+        "unit": "USD/bbl",
+        "contracts": labeled,
+    }
+
+
+def _usable_crude_curve(curve: Any) -> bool:
+    if not isinstance(curve, dict):
+        return False
+    contracts = curve.get("contracts")
+    if not isinstance(contracts, list) or len(contracts) < 2:
+        return False
+    return all(_crude_price_ok((c or {}).get("price")) for c in contracts)
+
+
+def fetch_crude_forward_curve(
+    root: str,
+    *,
+    today: date | None = None,
+    probe: int = _CRUDE_CURVE_PROBE,
+    keep: int = _CRUDE_CURVE_KEEP,
+) -> dict[str, Any]:
+    """First ``keep`` active monthly contracts for a crude root.
+
+    Individual Yahoo misses are skipped. A symbol whose last trade is more
+    than a week behind the freshest quoted month is treated as expired.
+    """
+    specs = crude_contract_candidates(root, today=today, months=probe)
+
+    def _one(spec: tuple[str, str]) -> dict[str, Any] | None:
+        contract_month, symbol = spec
+        quote = _yahoo_crude_contract_quote(symbol)
+        if quote is None:
+            return None
+        quote["contract_month"] = contract_month
+        return quote
+
+    loaded: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for row in ex.map(_one, specs):
+            if row is not None:
+                loaded.append(row)
+    if not loaded:
+        raise ValueError(f"No {root} monthly crude quotes from Yahoo")
+
+    newest = max(datetime.strptime(str(r["as_of"])[:10], "%Y-%m-%d").date() for r in loaded)
+    fresh = [
+        row for row in loaded
+        if (newest - datetime.strptime(str(row["as_of"])[:10], "%Y-%m-%d").date()).days <= _CRUDE_CURVE_STALE_DAYS
+    ]
+    fresh.sort(key=lambda r: r["contract_month"])
+    fresh = fresh[:keep]
+    if len(fresh) < 2:
+        raise ValueError(f"No fresh {root} monthly crude quotes")
+    used_query2 = any(row.get("host") == "query2" for row in fresh)
+    contracts = []
+    for row in fresh:
+        item = {
+            "symbol": row["symbol"],
+            "contract_month": row["contract_month"],
+            "price": row["price"],
+            "as_of": row["as_of"],
+            "quote_ts": row.get("quote_ts"),
+        }
+        contracts.append(item)
+    curve = summarize_crude_curve(contracts)
+    curve["root"] = root
+    curve["source"] = (
+        f"Yahoo Finance ({root} monthly, query2 fallback)"
+        if used_query2
+        else f"Yahoo Finance ({root} monthly)"
+    )
+    if used_query2:
+        curve["fallback"] = "query2"
+    return curve
+
+
+def attach_crude_forward_curve(
+    metric: dict[str, Any],
+    root: str,
+    previous: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Attach a 6-month curve without failing the headline crude quote.
+
+    A complete six-contract strip replaces the previous curve. A short or
+    failed probe keeps the last good curve when one exists.
+    """
+    prev_curve = None
+    if isinstance(previous, dict):
+        prev_curve = previous.get("forward_curve")
+    try:
+        curve = fetch_crude_forward_curve(root)
+    except Exception:
+        curve = None
+    if isinstance(curve, dict) and len(curve.get("contracts") or []) >= _CRUDE_CURVE_KEEP:
+        metric["forward_curve"] = curve
+        return metric
+    if _usable_crude_curve(prev_curve):
+        metric["forward_curve"] = copy.deepcopy(prev_curve)
+        metric["forward_curve_fallback"] = "previous"
+        return metric
+    if isinstance(curve, dict) and _usable_crude_curve(curve):
+        metric["forward_curve"] = curve
+    return metric
+
+
+def fetch_crude_oil(
+    symbol: str,
+    key: str,
+    name_zh: str,
+    name_en: str,
+    kanji: str,
+    color: str,
+    root: str,
+    previous: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    metric = fetch_yahoo_series(
+        symbol, key, "commodities", name_zh, name_en, kanji, "USD", color, decimals=2
+    )
+    try:
+        attach_crude_forward_curve(metric, root, previous)
+    except Exception:
+        prev_curve = previous.get("forward_curve") if isinstance(previous, dict) else None
+        if _usable_crude_curve(prev_curve):
+            metric["forward_curve"] = copy.deepcopy(prev_curve)
+            metric["forward_curve_fallback"] = "previous"
+    return metric
+
+
 def _sofr_points(start: str, end: str) -> list[tuple[str, float]]:
     url = (
         "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json"
@@ -2076,11 +2326,13 @@ def _tasks(prev_metrics: dict[str, Any]) -> dict[str, Any]:
             "Yahoo Finance (CBOT ZQ)",
         ),
         "sr3": lambda: fetch_sr3(),
-        "wti": lambda: fetch_yahoo_series(
-            "CL=F", "wti", "commodities", "WTI 輕質原油", "WTI CRUDE OIL", "油", "USD", "#ff9e00", decimals=2
+        "wti": lambda: fetch_crude_oil(
+            "CL=F", "wti", "WTI 輕質原油", "WTI CRUDE OIL", "油", "#ff9e00", "CL",
+            prev_metrics.get("wti"),
         ),
-        "brent": lambda: fetch_yahoo_series(
-            "BZ=F", "brent", "commodities", "布蘭特原油", "BRENT CRUDE OIL", "燃", "USD", "#00ff9d", decimals=2
+        "brent": lambda: fetch_crude_oil(
+            "BZ=F", "brent", "布蘭特原油", "BRENT CRUDE OIL", "燃", "#00ff9d", "BZ",
+            prev_metrics.get("brent"),
         ),
         "gold": lambda: fetch_spot_metal(
             "XAU", "GC=F", "gold", "黃金現貨", "SPOT GOLD (XAU/USD)", "金", "USD/oz", "#ffd700", decimals=2
@@ -2339,6 +2591,17 @@ if __name__ == "__main__":
             print(
                 f"    {c.get('symbol'):16s} {c.get('contract_month')} "
                 f"price={c.get('price')} implied={c.get('implied_rate')} as_of={c.get('as_of')}"
+            )
+        curve = m.get("forward_curve") or {}
+        for c in curve.get("contracts") or []:
+            print(
+                f"    {c.get('tenor') or '':3s} {c.get('symbol'):16s} {c.get('contract_month')} "
+                f"price={c.get('price')} spread_vs_m1={c.get('spread_vs_m1')} as_of={c.get('as_of')}"
+            )
+        if curve.get("structure"):
+            print(
+                f"    curve {curve.get('structure')} M1-M6={curve.get('m1_m6_spread')} "
+                f"as_of={curve.get('as_of')}"
             )
         for meeting in m.get("fomc_implied") or []:
             print(
