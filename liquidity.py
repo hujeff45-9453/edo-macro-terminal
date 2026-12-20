@@ -1,7 +1,8 @@
 """Dollar-liquidity series and the 0–100 composite.
 
 Free sources only. FRED graph CSV needs no API key (omit the browser
-User-Agent or the download stalls). The Treasury General Account is the
+User-Agent or the download stalls). When FRED returns 403, the same
+series is read from ALFRED's graph CSV. The Treasury General Account is the
 Daily Treasury Statement on fiscaldata.treasury.gov, also keyless.
 
 Net liquidity ($ billions) = WALCL − TGA − ON RRP.
@@ -58,6 +59,7 @@ COMPONENTS: tuple[tuple[str, float, int, str], ...] = (
 )
 
 _FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv"
+_ALFRED = "https://alfred.stlouisfed.org/graph/alfredgraph.csv"
 _DTS = (
     "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/"
     "v1/accounting/dts/operating_cash_balance"
@@ -167,9 +169,11 @@ def _retry_after_seconds(header_val: str | None) -> float | None:
 
 
 def _http_get(url: str, timeout: int = 40, attempts: int = 4) -> bytes:
-    # No browser User-Agent: FRED stalls on one. urllib's default is fine.
+    # No browser User-Agent: FRED and ALFRED stall on one. urllib's default is fine.
     # A single 404 from fredgraph.csv dropped WALCL on the first Pages deploy
     # while the same URL answered 200 a minute later, so retry the blip.
+    # HTTP 403 is an Akamai deny, not a blip: fail immediately so the caller
+    # can switch hosts instead of burning the refresh deadline.
     last: Exception | None = None
     for attempt in range(attempts):
         delay: float | None = None
@@ -195,25 +199,78 @@ def _http_get(url: str, timeout: int = 40, attempts: int = 4) -> bytes:
     raise RuntimeError(f"no response for {url}")
 
 
-def _fred_csv(series_id: str, start: str) -> list[tuple[str, float]]:
-    url = f"{_FRED}?id={urllib.parse.quote(series_id)}&cosd={start}"
-    text = _http_get(url).decode("utf-8-sig", "ignore")
+def parse_fred_graph_csv(text: str, series_id: str) -> list[tuple[str, float]]:
+    """Parse a FRED or ALFRED graph CSV.
+
+    FRED headers are ``observation_date,SERIES``. ALFRED appends the vintage:
+    ``observation_date,SERIES_YYYYMMDD``. Access-denied HTML is rejected.
+    """
+    raw = (text or "").lstrip()
+    if not raw or raw[:15].upper().startswith("<!DOCTYPE") or raw[:6].upper().startswith("<HTML"):
+        raise ValueError(f"{series_id} CSV was an HTML error page")
+    lines = raw.splitlines()
+    if len(lines) < 2:
+        raise ValueError(f"{series_id} CSV had no observations")
+    header = [part.strip() for part in lines[0].split(",")]
+    if len(header) < 2:
+        raise ValueError(f"{series_id} CSV header was incomplete")
+    value_col = header[1]
+    sid = str(series_id).strip().upper()
+    col = value_col.upper()
+    if col != sid and not col.startswith(sid + "_"):
+        date_col = header[0].lower()
+        if date_col not in {"observation_date", "date"}:
+            raise ValueError(f"{series_id} CSV header {value_col!r} did not match the series")
     points: list[tuple[str, float]] = []
-    for line in text.splitlines()[1:]:
+    for line in lines[1:]:
         parts = line.split(",")
         if len(parts) < 2:
             continue
-        raw = parts[1].strip()
-        if not raw or raw == ".":
+        day = parts[0].strip()
+        raw_val = parts[1].strip()
+        if not day or not raw_val or raw_val == ".":
             continue
         try:
-            points.append((parts[0].strip(), float(raw)))
+            points.append((day, float(raw_val)))
         except ValueError:
             continue
     points.sort()
     if not points:
-        raise ValueError(f"FRED {series_id} returned no rows")
+        raise ValueError(f"{series_id} returned no rows")
     return points
+
+
+def fred_series_points(series_id: str, start: str) -> tuple[list[tuple[str, float]], str]:
+    """Observations from FRED graph CSV, then ALFRED if FRED is blocked.
+
+    Returns ``(points, origin)`` where origin is ``fred`` or ``alfred``.
+    Browser User-Agent is omitted on both hosts.
+    """
+    query = f"id={urllib.parse.quote(series_id)}&cosd={urllib.parse.quote(start)}"
+    errors: list[str] = []
+    for origin, base, timeout in (
+        ("fred", _FRED, 20),
+        ("alfred", _ALFRED, 40),
+    ):
+        url = f"{base}?{query}"
+        try:
+            text = _http_get(url, timeout=timeout, attempts=2 if origin == "fred" else 4).decode(
+                "utf-8-sig", "ignore"
+            )
+            points = parse_fred_graph_csv(text, series_id)
+            return points, origin
+        except Exception as exc:
+            errors.append(f"{origin}: {exc}")
+    raise ValueError(f"{series_id} unavailable ({'; '.join(errors)})")
+
+
+def _fred_csv(series_id: str, start: str) -> list[tuple[str, float]]:
+    points, _origin = fred_series_points(series_id, start)
+    return points
+
+
+def _fred_csv_with_origin(series_id: str, start: str) -> tuple[list[tuple[str, float]], str]:
+    return fred_series_points(series_id, start)
 
 
 def _lookback_start() -> str:
@@ -336,14 +393,27 @@ def _money_metric(key: str, points: list[tuple[str, float]], **kwargs: Any) -> d
     )
 
 
+def _origin_source(origin: str, fred_label: str, alfred_label: str) -> tuple[str, dict[str, Any] | None]:
+    if origin == "alfred":
+        return alfred_label, {"fallback": "alfred"}
+    return fred_label, None
+
+
 def fetch_walcl() -> dict[str, Any]:
     start = _lookback_start()
-    points = fred_points_to_billions("WALCL", _fred_csv("WALCL", start))
+    raw, origin = _fred_csv_with_origin("WALCL", start)
+    points = fred_points_to_billions("WALCL", raw)
+    source, extra = _origin_source(
+        origin,
+        "FRED WALCL (H.4.1 total assets, Wednesday level)",
+        "ALFRED WALCL (H.4.1 total assets, FRED CSV fallback)",
+    )
     return _money_metric(
         "walcl", points,
         name_zh="聯準總資產", name_en="FED TOTAL ASSETS", kanji="產",
         color="#00f5ff", symbol="WALCL", liquidity_sign=1,
-        source="FRED WALCL (H.4.1 total assets, Wednesday level)",
+        source=source,
+        extra=extra,
     )
 
 
@@ -354,9 +424,11 @@ def fetch_tga() -> dict[str, Any]:
     try:
         points = _dts_tga(start)
     except Exception as exc:
-        points = fred_points_to_billions("WTREGEN", _fred_csv("WTREGEN", start))
-        source = f"FRED WTREGEN weekly TGA (fallback: {exc})"
-        extra = {"fallback": "fred_wtregen"}
+        raw, origin = _fred_csv_with_origin("WTREGEN", start)
+        points = fred_points_to_billions("WTREGEN", raw)
+        host = "ALFRED" if origin == "alfred" else "FRED"
+        source = f"{host} WTREGEN weekly TGA (fallback: {exc})"
+        extra = {"fallback": "alfred_wtregen" if origin == "alfred" else "fred_wtregen"}
     return _money_metric(
         "tga", points,
         name_zh="財政部現金 TGA", name_en="TREASURY TGA", kanji="庫",
@@ -368,58 +440,91 @@ def fetch_tga() -> dict[str, Any]:
 
 def fetch_rrp() -> dict[str, Any]:
     start = _lookback_start()
-    points = fred_points_to_billions("RRPONTSYD", _fred_csv("RRPONTSYD", start))
+    raw, origin = _fred_csv_with_origin("RRPONTSYD", start)
+    points = fred_points_to_billions("RRPONTSYD", raw)
+    source, extra = _origin_source(
+        origin,
+        "FRED RRPONTSYD (overnight reverse repo, $ billions)",
+        "ALFRED RRPONTSYD (overnight reverse repo, FRED CSV fallback)",
+    )
     return _money_metric(
         "rrp", points,
         name_zh="隔夜逆回購", name_en="ON RRP", kanji="逆",
         color="#38bdf8", symbol="RRPONTSYD", liquidity_sign=-1,
-        source="FRED RRPONTSYD (overnight reverse repo, $ billions)",
+        source=source,
+        extra=extra,
     )
 
 
 def fetch_reserves() -> dict[str, Any]:
     start = _lookback_start()
-    points = fred_points_to_billions("WRESBAL", _fred_csv("WRESBAL", start))
+    raw, origin = _fred_csv_with_origin("WRESBAL", start)
+    points = fred_points_to_billions("WRESBAL", raw)
+    source, extra = _origin_source(
+        origin,
+        "FRED WRESBAL (reserve balances with Federal Reserve Banks)",
+        "ALFRED WRESBAL (reserve balances, FRED CSV fallback)",
+    )
     return _money_metric(
         "reserves", points,
         name_zh="準備金餘額", name_en="RESERVE BALANCES", kanji="儲",
         color="#00ff9d", symbol="WRESBAL", liquidity_sign=1,
-        source="FRED WRESBAL (reserve balances with Federal Reserve Banks)",
+        source=source,
+        extra=extra,
     )
 
 
 def fetch_srf() -> dict[str, Any]:
     start = _lookback_start()
-    points = fred_points_to_billions("RPONTSYD", _fred_csv("RPONTSYD", start))
+    raw, origin = _fred_csv_with_origin("RPONTSYD", start)
+    points = fred_points_to_billions("RPONTSYD", raw)
+    source, extra = _origin_source(
+        origin,
+        "FRED RPONTSYD (Standing Repo Facility takeup, $ billions)",
+        "ALFRED RPONTSYD (Standing Repo Facility takeup, FRED CSV fallback)",
+    )
     return _money_metric(
         "srf", points,
         name_zh="常備回購 SRF", name_en="STANDING REPO", kanji="回",
         color="#ff6b35", symbol="RPONTSYD", liquidity_sign=-1,
-        source="FRED RPONTSYD (Standing Repo Facility takeup, $ billions)",
+        source=source,
+        extra=extra,
     )
 
 
 def fetch_hy_oas() -> dict[str, Any]:
     start = _lookback_start()
-    points = _fred_csv("BAMLH0A0HYM2", start)
+    points, origin = _fred_csv_with_origin("BAMLH0A0HYM2", start)
+    source, extra = _origin_source(
+        origin,
+        "FRED BAMLH0A0HYM2 (ICE BofA US high-yield OAS)",
+        "ALFRED BAMLH0A0HYM2 (ICE BofA US high-yield OAS, FRED CSV fallback)",
+    )
     return _level_metric(
         key="hy_oas", points=points, decimals=2, unit="%",
         name_zh="高收益債 OAS", name_en="HY OAS", kanji="債",
         color="#ff2a85", symbol="BAMLH0A0HYM2", liquidity_sign=-1,
-        source="FRED BAMLH0A0HYM2 (ICE BofA US high-yield OAS)",
+        source=source,
         delta_unit="pp",
+        extra=extra,
     )
 
 
 def fetch_nfci() -> dict[str, Any]:
     start = _lookback_start()
-    points = _fred_csv("NFCI", start)
+    points, origin = _fred_csv_with_origin("NFCI", start)
+    source, extra = _origin_source(
+        origin,
+        "FRED NFCI (Chicago Fed National Financial Conditions Index)",
+        "ALFRED NFCI (Chicago Fed National Financial Conditions Index, FRED CSV fallback)",
+    )
     return _level_metric(
         key="nfci", points=points, decimals=3, unit="idx",
         name_zh="金融狀況 NFCI", name_en="CHICAGO FED NFCI", kanji="況",
         color="#b366ff", symbol="NFCI", liquidity_sign=-1,
-        source="FRED NFCI (Chicago Fed National Financial Conditions Index)",
+        source=source,
         delta_unit="pt",
+        extra=extra,
     )
 
 

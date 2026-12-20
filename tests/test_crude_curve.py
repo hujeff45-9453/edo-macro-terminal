@@ -8,10 +8,14 @@ from unittest import mock
 
 import data_fetcher
 from data_fetcher import (
+    align_crude_contracts_to_headline,
     attach_crude_forward_curve,
     crude_contract_candidates,
+    crude_last_trading_day,
+    drop_inactive_crude_front,
     fetch_crude_forward_curve,
     fetch_crude_oil,
+    prune_crude_curve_rows,
     summarize_crude_curve,
 )
 
@@ -152,6 +156,107 @@ class FetchCurveTests(unittest.TestCase):
 
         self.assertEqual(curve["contracts"][0]["symbol"], "CLG27.NYM")
         self.assertEqual(len(curve["contracts"]), 6)
+
+    def test_wti_headline_roll_drops_january_even_if_it_still_quotes(self):
+        quotes = {
+            "CLF27.NYM": _quote("CLF27.NYM", "2027-01", 81.25),
+            "CLG27.NYM": _quote("CLG27.NYM", "2027-02", 80.69),
+            "CLH27.NYM": _quote("CLH27.NYM", "2027-03", 79.91),
+            "CLJ27.NYM": _quote("CLJ27.NYM", "2027-04", 78.94),
+            "CLK27.NYM": _quote("CLK27.NYM", "2027-05", 77.86),
+            "CLM27.NYM": _quote("CLM27.NYM", "2027-06", 76.70),
+            "CLN27.NYM": _quote("CLN27.NYM", "2027-07", 75.51),
+        }
+
+        def fake_quote(symbol: str):
+            row = quotes.get(symbol)
+            return dict(row) if row else None
+
+        with mock.patch.object(data_fetcher, "_yahoo_crude_contract_quote", side_effect=fake_quote):
+            curve = fetch_crude_forward_curve(
+                "CL",
+                today=date(2026, 12, 20),
+                headline_price=80.69,
+                headline_as_of="2026-12-18",
+            )
+
+        self.assertEqual(curve["contracts"][0]["symbol"], "CLG27.NYM")
+        self.assertEqual(curve["contracts"][0]["price"], 80.69)
+        self.assertEqual(
+            [c["contract_month"] for c in curve["contracts"]],
+            ["2027-02", "2027-03", "2027-04", "2027-05", "2027-06", "2027-07"],
+        )
+        self.assertEqual(curve["m1_m6_spread"], round(80.69 - 75.51, 2))
+
+    def test_brent_headline_roll_drops_february_when_march_matches(self):
+        quotes = {
+            "BZG27.NYM": _quote("BZG27.NYM", "2027-02", 90.02),
+            "BZH27.NYM": _quote("BZH27.NYM", "2027-03", 87.80),
+            "BZJ27.NYM": _quote("BZJ27.NYM", "2027-04", 85.73),
+            "BZK27.NYM": _quote("BZK27.NYM", "2027-05", 84.08),
+            "BZM27.NYM": _quote("BZM27.NYM", "2027-06", 82.62),
+            "BZN27.NYM": _quote("BZN27.NYM", "2027-07", 81.24),
+            "BZQ27.NYM": _quote("BZQ27.NYM", "2027-08", 80.10),
+        }
+
+        def fake_quote(symbol: str):
+            row = quotes.get(symbol)
+            return dict(row) if row else None
+
+        with mock.patch.object(data_fetcher, "_yahoo_crude_contract_quote", side_effect=fake_quote):
+            curve = fetch_crude_forward_curve(
+                "BZ",
+                today=date(2026, 12, 21),
+                headline_price=87.80,
+                headline_as_of="2026-12-18",
+            )
+
+        self.assertEqual(curve["contracts"][0]["symbol"], "BZH27.NYM")
+        self.assertEqual(curve["contracts"][0]["price"], 87.80)
+        self.assertEqual(len(curve["contracts"]), 6)
+        self.assertEqual(curve["contracts"][-1]["contract_month"], "2027-08")
+
+
+class CurveRollHelpersTests(unittest.TestCase):
+    def test_wti_january_2027_last_trade_is_before_christmas_week(self):
+        # 25 Dec 2026 is a Friday holiday, so the pivot is 24 Dec and the
+        # third prior business day is 21 Dec.
+        self.assertEqual(crude_last_trading_day("CL", "2027-01"), date(2026, 12, 21))
+
+    def test_brent_february_2027_expires_on_the_last_december_session(self):
+        self.assertEqual(crude_last_trading_day("BZ", "2027-02"), date(2026, 12, 31))
+
+    def test_inactive_friday_front_is_dropped_after_sunday_headline(self):
+        rows = [
+            {"symbol": "CLF27.NYM", "contract_month": "2027-01", "price": 81.25, "as_of": "2026-12-18"},
+            {"symbol": "CLG27.NYM", "contract_month": "2027-02", "price": 81.06, "as_of": "2026-12-20"},
+            {"symbol": "CLH27.NYM", "contract_month": "2027-03", "price": 80.26, "as_of": "2026-12-20"},
+        ]
+        kept = drop_inactive_crude_front(rows, "2026-12-20")
+        self.assertEqual(kept[0]["symbol"], "CLG27.NYM")
+
+    def test_align_picks_the_contract_matching_the_continuous_price(self):
+        rows = [
+            {"symbol": "CLF27.NYM", "contract_month": "2027-01", "price": 81.25, "quote_ts": "2026-12-18T21:50:16Z"},
+            {"symbol": "CLG27.NYM", "contract_month": "2027-02", "price": 80.69, "quote_ts": "2026-12-18T21:59:53Z"},
+            {"symbol": "CLH27.NYM", "contract_month": "2027-03", "price": 79.91, "quote_ts": "2026-12-18T21:59:41Z"},
+        ]
+        aligned = align_crude_contracts_to_headline(rows, 80.69, headline_ts="2026-12-18T21:59:53Z")
+        self.assertEqual(aligned[0]["symbol"], "CLG27.NYM")
+
+    def test_prune_expires_january_wti_after_last_trade(self):
+        rows = [
+            {"symbol": "CLF27.NYM", "contract_month": "2027-01", "price": 81.25, "as_of": "2026-12-21"},
+            {"symbol": "CLG27.NYM", "contract_month": "2027-02", "price": 80.69, "as_of": "2026-12-22"},
+            {"symbol": "CLH27.NYM", "contract_month": "2027-03", "price": 79.91, "as_of": "2026-12-22"},
+            {"symbol": "CLJ27.NYM", "contract_month": "2027-04", "price": 78.94, "as_of": "2026-12-22"},
+            {"symbol": "CLK27.NYM", "contract_month": "2027-05", "price": 77.86, "as_of": "2026-12-22"},
+            {"symbol": "CLM27.NYM", "contract_month": "2027-06", "price": 76.70, "as_of": "2026-12-22"},
+            {"symbol": "CLN27.NYM", "contract_month": "2027-07", "price": 75.51, "as_of": "2026-12-22"},
+        ]
+        kept = prune_crude_curve_rows(rows, "CL", today=date(2026, 12, 22), headline_price=80.69)
+        self.assertEqual(kept[0]["symbol"], "CLG27.NYM")
+        self.assertEqual(len(kept), 6)
 
 
 class AttachResilienceTests(unittest.TestCase):

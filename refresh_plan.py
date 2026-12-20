@@ -28,6 +28,11 @@ UTC = timezone.utc
 POLL_SECONDS = 30 * 60
 LIVE_SNAPSHOT_GAP = timedelta(minutes=25)
 LIVE_STALE_AGE = timedelta(minutes=90)
+# After Globex opens (Sunday 18:00 ET and the Mon–Thu 18:00 reopen), Yahoo
+# often still shows the prior session's last print for a while. Keep that
+# close from flipping to stale until a new stamp has had time to arrive.
+LIVE_OPEN_GRACE = timedelta(minutes=120)
+PRIOR_CLOSE_SLACK = timedelta(minutes=45)
 WINDOW_RETRY_GAP = timedelta(minutes=20)
 CATCHUP_GAP = timedelta(hours=2)
 JMIC_CHECK_GAP = timedelta(hours=12)
@@ -252,6 +257,44 @@ def last_session_close(session: str | None, now: datetime) -> datetime | None:
             return at(day, 17, 0)
         return None
     return None
+
+
+def session_opened_at(session: str | None, now: datetime) -> datetime | None:
+    """Clock time the current open session started, or ``None`` if closed."""
+    if not session_open(session, now):
+        return None
+    et = to_et(now)
+    minutes = et.hour * 60 + et.minute
+    day = et.date()
+
+    def at(d: date, hour: int, minute: int) -> datetime:
+        return datetime(d.year, d.month, d.day, hour, minute, tzinfo=ET)
+
+    if session == "globex":
+        if et.weekday() == 6 or minutes >= 18 * 60:
+            return at(day, 18, 0)
+        prev = day - timedelta(days=1)
+        return at(prev, 18, 0)
+    if session == "cash":
+        return at(day, 8, 0)
+    if session == "vix":
+        if minutes < 9 * 60 + 30:
+            return at(day, 3, 15)
+        return at(day, 9, 30)
+    return None
+
+
+def globex_prior_close(now: datetime) -> datetime | None:
+    """Most recent Globex halt/close before the current open session."""
+    et = to_et(now)
+    day = et.date()
+    if et.weekday() == 6:
+        friday = day - timedelta(days=2)
+        return datetime(friday.year, friday.month, friday.day, 17, 0, tzinfo=ET)
+    if et.weekday() == 0 and (et.hour * 60 + et.minute) < 17 * 60:
+        friday = day - timedelta(days=3)
+        return datetime(friday.year, friday.month, friday.day, 17, 0, tzinfo=ET)
+    return datetime(day.year, day.month, day.day, 17, 0, tzinfo=ET)
 
 
 def session_open(session: str | None, now: datetime) -> bool:
@@ -783,7 +826,8 @@ def lag(key: str, metric: dict[str, Any] | None, now: datetime) -> tuple[bool, s
     Official series reuse each ``_status_*`` ``behind`` flag. Live series are
     stale when their session is open and ``quote_ts`` is missing or older than
     90 minutes (or when the session is closed and ``as_of`` is behind the last
-    close date).
+    close date). The first two hours after a Globex open keep the prior
+    session's closing stamp from counting as stale.
     """
     spec = SPECS.get(key)
     if spec is None:
@@ -794,9 +838,11 @@ def lag(key: str, metric: dict[str, Any] | None, now: datetime) -> tuple[bool, s
             if metric is None or str(metric.get("status") or "") == "error":
                 return True, expected
             quote_ts = parse_ts(metric.get("quote_ts"))
-            if quote_ts is None or (now - quote_ts) > LIVE_STALE_AGE:
-                return True, expected
-            return False, expected
+            if quote_ts is not None and (now - quote_ts) <= LIVE_STALE_AGE:
+                return False, expected
+            if _globex_open_grace_holds(spec.session, metric, now, quote_ts):
+                return False, expected
+            return True, expected
         close = last_session_close(spec.session, now)
         expected = close.date().isoformat() if close is not None else None
         if metric is None or str(metric.get("status") or "") == "error":
@@ -819,6 +865,30 @@ def lag(key: str, metric: dict[str, Any] | None, now: datetime) -> tuple[bool, s
     if metric.get("stale_components"):
         return True, str(metric.get("expected_as_of") or "") or None
     return False, None
+
+
+def _globex_open_grace_holds(
+    session: str | None,
+    metric: dict[str, Any],
+    now: datetime,
+    quote_ts: datetime | None,
+) -> bool:
+    """True when a Globex reopen still only has the prior session's close."""
+    if session != "globex" or quote_ts is None:
+        return False
+    opened = session_opened_at(session, now)
+    if opened is None or now - opened > LIVE_OPEN_GRACE:
+        return False
+    prior_close = globex_prior_close(now)
+    if prior_close is None:
+        return False
+    if quote_ts < prior_close - PRIOR_CLOSE_SLACK:
+        return False
+    as_of = str(metric.get("as_of") or "")[:10]
+    close_day = prior_close.astimezone(ET).date().isoformat()
+    if as_of and as_of < close_day:
+        return False
+    return True
 
 
 def is_due(key: str, metric: dict[str, Any] | None, now: datetime, state: dict[str, str] | None = None) -> bool:
