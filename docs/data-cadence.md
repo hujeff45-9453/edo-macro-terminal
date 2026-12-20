@@ -22,8 +22,8 @@ the page.
 
 | Metric | Source the site reads | Cadence | Typical publish (ET) | Taipei (EST) | as_of in that file |
 | --- | --- | --- | --- | --- | --- |
-| wti | Yahoo Finance `CL=F` (CME WTI) | Live, Globex | Sun 18:00–Fri 17:00, halt 17:00–18:00 Mon–Thu | Mon 07:00–Sat 06:00, halt 06:00–07:00 Tue–Fri | 2026-12-04 |
-| brent | Yahoo Finance `BZ=F` (ICE Brent) | Live, same electronic window | Same window as WTI for the poll | Same as WTI | 2026-12-04 |
+| wti | Yahoo Finance `CL=F` (CME WTI). Detail view also stores a 6-month `CL<M><YY>.NYM` strip on `forward_curve` | Live, Globex | Sun 18:00–Fri 17:00, halt 17:00–18:00 Mon–Thu | Mon 07:00–Sat 06:00, halt 06:00–07:00 Tue–Fri | 2026-12-04 |
+| brent | Yahoo Finance `BZ=F` (ICE Brent). Detail view also stores a 6-month `BZ<M><YY>.NYM` strip on `forward_curve` | Live, same electronic window | Same window as WTI for the poll | Same as WTI | 2026-12-04 |
 | us10y | Yahoo Finance `^TNX` (CBOE 10-year yield index) | Live during the cash session | Weekdays about 08:00–17:00 | Weekdays 21:00–06:00+1 | 2026-12-04 |
 | us2y | U.S. Treasury daily par yield curve CSV, FRED `DGS2` if that CSV fails | Daily official close | Quotes taken ~15:30. The CSV is usually up by 18:00. [Treasury methodology](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology) | By 07:00 the next calendar day | 2026-12-03 |
 | fed | NY Fed EFFR `markets.newyorkfed.org` | Daily, next morning | About 09:00 on the next business day, for the prior session. A same-day revision, if any, is about 14:30 and only when it moves more than 1 bp. [NY Fed](https://www.newyorkfed.org/markets/reference-rates/effr) | 22:00 the same calendar day | 2026-12-03 |
