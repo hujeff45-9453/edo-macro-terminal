@@ -361,6 +361,29 @@ class LagAndAnnotateTests(unittest.TestCase):
         self.assertFalse(behind_ok)
         self.assertEqual(expected_ok, "2026-12-04")
 
+    def test_lag_tga_monday_morning_accepts_thursday_dts(self):
+        # Monday 2026-12-21 11:30 ET == 16:30 UTC. Friday's DTS is not due
+        # until 16:00 ET, so Thursday's TGA is current.
+        now = _at(2026, 12, 21, 16, 30)
+        current, expected = lag("tga", {"as_of": "2026-12-17", "value": 902.9, "status": "ok"}, now)
+        self.assertFalse(current)
+        self.assertEqual(expected, "2026-12-17")
+
+        late, expected_late = lag(
+            "tga",
+            {"as_of": "2026-12-17", "value": 902.9, "status": "ok"},
+            _at(2026, 12, 21, 21, 45),  # 16:45 ET, after the 16:30 grace
+        )
+        self.assertTrue(late)
+        self.assertEqual(expected_late, "2026-12-18")
+
+    def test_lag_fetch_error_marks_official_series_stale_until_cleared(self):
+        now = _at(2026, 12, 21, 16, 30)
+        healthy = {"as_of": "2026-12-11", "value": -0.433, "status": "ok"}
+        self.assertFalse(lag("nfci", healthy, now)[0])
+        failed = {**healthy, "fetch_error": {"at": "2026-12-21T16:00:00Z", "msg": "FRED 403"}}
+        self.assertTrue(lag("nfci", failed, now)[0])
+
     def test_lag_bofa_older_than_8_days_is_stale(self):
         now = _at(2026, 12, 11, 15, 0)
         stale_old, expected = lag("bofa_bb", {"as_of": "2026-11-20", "value": 7.1}, now)
@@ -531,6 +554,50 @@ class FetchResilienceTests(unittest.TestCase):
         self.assertNotIn("wti", out3["errors"])
         self.assertNotIn("fetch_error", out3["metrics"]["wti"])
         self.assertEqual(out3["metrics"]["wti"]["value"], 85.0)
+
+    def test_alfred_fallback_success_clears_fetch_error_errors_and_stale(self):
+        previous = {
+            "metrics": {
+                "nfci": {
+                    "key": "nfci",
+                    "value": -0.429,
+                    "as_of": "2026-12-04",
+                    "status": "ok",
+                    "stale": True,
+                    "fetch_error": {"at": "2026-12-20T12:00:00Z", "msg": "FRED 403"},
+                    "last_ok_at": "2026-12-19T12:00:00Z",
+                    "history": [{"date": "2026-12-04", "value": -0.429}],
+                }
+            },
+            "errors": {"nfci": "FRED 403"},
+        }
+
+        def alfred_nfci():
+            return {
+                "key": "nfci",
+                "value": -0.433,
+                "as_of": "2026-12-11",
+                "status": "ok",
+                "source": "ALFRED NFCI (Chicago Fed National Financial Conditions Index, FRED CSV fallback)",
+                "fallback": "alfred",
+                "history": [
+                    {"date": "2026-12-04", "value": -0.429},
+                    {"date": "2026-12-11", "value": -0.433},
+                ],
+            }
+
+        with mock.patch.object(data_fetcher, "_tasks", return_value={"nfci": alfred_nfci}):
+            out = fetch_metrics(only=["nfci"], previous=previous, timeout=5.0, retry_delay=0.0)
+
+        metric = out["metrics"]["nfci"]
+        self.assertEqual(metric["value"], -0.433)
+        self.assertEqual(metric["as_of"], "2026-12-11")
+        self.assertEqual(metric["fallback"], "alfred")
+        self.assertNotIn("fetch_error", metric)
+        self.assertNotIn("nfci", out["errors"])
+        annotate(metric, _at(2026, 12, 21, 16, 30), fetched=True)
+        self.assertFalse(metric["stale"])
+        self.assertFalse(lag("nfci", metric, _at(2026, 12, 21, 16, 30))[0])
 
     def test_fetch_metrics_whole_task_retry_recovers_transient_failure(self):
         attempts = {"n": 0}

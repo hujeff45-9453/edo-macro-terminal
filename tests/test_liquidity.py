@@ -216,6 +216,9 @@ class FredFallbackTests(unittest.TestCase):
         self.assertIn("ALFRED NFCI", metric["source"])
         self.assertEqual(metric["as_of"], "2026-12-11")
         self.assertEqual(metric["value"], -0.433)
+        self.assertNotIn("fetch_error", metric)
+        self.assertNotEqual(metric.get("status"), "error")
+        self.assertNotEqual(metric.get("status"), "stale")
 
 
 class PublishWindowTests(unittest.TestCase):
@@ -245,14 +248,41 @@ class PublishWindowTests(unittest.TestCase):
         self.assertTrue(window)
 
     def test_tga_tuesday_evening_still_accepts_monday_and_polls_for_today(self):
+        # DTS for Monday is published Tuesday by 16:00 ET. After that print,
+        # Monday's close is current and Tuesday's statement is not due yet.
         metric = {"as_of": "2026-12-07"}
         tuesday = datetime(2026, 12, 8, 18, 0, tzinfo=ET)
         behind, window = _status_tga(metric, tuesday)
         self.assertFalse(behind)
-        self.assertTrue(window)
+        self.assertFalse(window)
         wednesday = datetime(2026, 12, 9, 10, 0, tzinfo=ET)
         behind, window = _status_tga(metric, wednesday)
+        self.assertFalse(behind)
+        self.assertFalse(window)
+
+    def test_tga_monday_morning_keeps_thursday_close_until_friday_dts_posts(self):
+        # Friday's DTS is published Monday by 16:00 ET. Before that, Thursday
+        # is the latest guaranteed TGA and must not raise 資料滯後.
+        metric = {"as_of": "2026-12-17"}
+        monday_morning = datetime(2026, 12, 21, 11, 30, tzinfo=ET)
+        behind, window = _status_tga(metric, monday_morning)
+        self.assertFalse(behind)
+        self.assertFalse(window)
+        monday_after_grace = datetime(2026, 12, 21, 16, 45, tzinfo=ET)
+        behind, window = _status_tga(metric, monday_after_grace)
         self.assertTrue(behind)
+        self.assertTrue(window)
+        friday_posted = {"as_of": "2026-12-18"}
+        behind, window = _status_tga(friday_posted, monday_after_grace)
+        self.assertFalse(behind)
+        self.assertFalse(window)
+
+    def test_tga_weekend_does_not_expect_fridays_unpublished_statement(self):
+        metric = {"as_of": "2026-12-17"}
+        saturday = datetime(2026, 12, 19, 12, 0, tzinfo=ET)
+        behind, window = _status_tga(metric, saturday)
+        self.assertFalse(behind)
+        self.assertFalse(window)
 
     def test_a_failed_fetch_stays_due_right_after_the_attempt(self):
         now = datetime(2026, 12, 9, 0, 10, tzinfo=ET)
