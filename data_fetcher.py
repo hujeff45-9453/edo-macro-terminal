@@ -65,15 +65,20 @@ from liquidity import (
     fred_series_points,
 )
 from refresh_plan import (
+    BOFA_MAX_STEP,
+    BOFA_MIN_NEW_PRINT_DAYS,
+    BOFA_REVISION_TOLERANCE,
     LIVE_KEYS,
     ORDER,
     SPECS,
     annotate,
+    bofa_step_delta,
     et_day_from_unix,
     is_trading_day,
     iso_utc,
     last_published_trading_day,
     metrics_of,
+    sanitize_bofa_history,
     session_open,
     to_et,
 )
@@ -1057,28 +1062,103 @@ def fetch_finra_margin_debt() -> dict[str, Any]:
     }
 
 
+_INSIDER_TITLE_RE = re.compile(
+    r"USA Overall Market:\s*([0-9]+\.[0-9]+)\s*\(([A-Za-z]{3,9}\s+\d{4})\)"
+)
+# GuruFocus USA overall ratio. The long-run average on the card is 0.39.
+# A headline more than triple the stored print is a stale or misread snippet.
+_INSIDER_MIN = 0.05
+_INSIDER_MAX = 2.50
+_INSIDER_MAX_MULTIPLE = 3.0
+
+
+def _shift_month_start(day: date, months: int) -> date:
+    index = day.month - 1 + months
+    year = day.year + index // 12
+    month = index % 12 + 1
+    return date(year, month, 1)
+
+
+def _parse_insider_headline(title: str) -> tuple[str, float] | None:
+    match = _INSIDER_TITLE_RE.search(title or "")
+    if not match:
+        return None
+    try:
+        value = round(float(match.group(1)), 2)
+    except ValueError:
+        return None
+    for fmt in ("%b %Y", "%B %Y"):
+        try:
+            month = datetime.strptime(match.group(2), fmt).strftime("%Y-%m-01")
+        except ValueError:
+            continue
+        return month, value
+    return None
+
+
+def _insider_headline_ok(
+    month: str,
+    value: float,
+    history_map: dict[str, dict[str, Any]],
+    today: date,
+) -> bool:
+    """Reject a stale month, a future month, or a jump no headline should apply."""
+    if not _INSIDER_MIN <= value <= _INSIDER_MAX:
+        return False
+    try:
+        point = date.fromisoformat(month)
+    except ValueError:
+        return False
+    if point > _shift_month_start(date(today.year, today.month, 1), 1):
+        return False
+    if not history_map:
+        return True
+    latest = max(history_map)
+    if month < latest:
+        return False
+    try:
+        anchor = float(history_map[latest]["value"])
+    except (KeyError, TypeError, ValueError):
+        return True
+    if anchor <= 0:
+        return True
+    ratio = value / anchor
+    if (ratio > _INSIDER_MAX_MULTIPLE or ratio < 1.0 / _INSIDER_MAX_MULTIPLE) and abs(value - anchor) > 0.25:
+        return False
+    return True
+
+
+def _select_insider_headline(
+    titles: list[str],
+    history_map: dict[str, dict[str, Any]],
+    today: date,
+) -> tuple[str, float] | None:
+    """Latest plausible GuruFocus month in the feed, not the first title."""
+    best: tuple[str, float] | None = None
+    for title in titles:
+        parsed = _parse_insider_headline(title)
+        if parsed is None:
+            continue
+        month, value = parsed
+        if not _insider_headline_ok(month, value, history_map, today):
+            continue
+        if best is None or month > best[0]:
+            best = (month, value)
+    return best
+
+
 def fetch_insider_ratio(prev_cached: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Fetch GuruFocus USA Overall Market Insider Buy/Sell Ratio via Google News RSS."""
+    """Fetch GuruFocus USA Overall Market Insider Buy/Sell Ratio via Google News RSS.
+
+    The month in the headline is the series period. An older month listed first,
+    or a number more than triple the stored print, does not overwrite history.
+    """
     rss_url = (
         "https://news.google.com/rss/search?"
         "q=%22Insider+Buy%2FSell+Ratio+-+USA+Overall+Market%22+GuruFocus&hl=en-US&gl=US&ceid=US:en"
     )
     xml = _http_get(rss_url, timeout=12).decode("utf-8", "ignore")
     titles = [html_lib.unescape(t) for t in re.findall(r"<title>(.*?)</title>", xml)[1:]]
-
-    val = None
-    as_of_str = "2026-12"
-    for t in titles:
-        # Match: "Insider Buy/Sell Ratio - USA Overall Market: 0.51 (Dec 2026)"
-        m = re.search(r"USA Overall Market:\s*([0-9]+\.[0-9]+)\s*\(([A-Za-z]{3,9}\s+\d{4})\)", t)
-        if m:
-            val = float(m.group(1))
-            try:
-                dt_obj = datetime.strptime(m.group(2), "%b %Y")
-                as_of_str = dt_obj.strftime("%Y-%m-01")
-            except ValueError:
-                as_of_str = m.group(2)
-            break
 
     # Baseline verified GuruFocus USA Overall Market monthly series (long-term avg 0.39, median 0.34)
     seed_history = [
@@ -1096,8 +1176,15 @@ def fetch_insider_ratio(prev_cached: dict[str, Any] | None = None) -> dict[str, 
             if p.get("date") and p.get("value") is not None:
                 history_map[p["date"]] = p
 
-    if val is not None:
-        history_map[as_of_str] = {"date": as_of_str, "value": round(val, 2), "high": round(val, 2), "low": round(val, 2)}
+    picked = _select_insider_headline(titles, history_map, datetime.now(timezone.utc).date())
+    if picked is not None:
+        as_of_str, val = picked
+        history_map[as_of_str] = {
+            "date": as_of_str,
+            "value": round(val, 2),
+            "high": round(val, 2),
+            "low": round(val, 2),
+        }
 
     history = [history_map[k] for k in sorted(history_map.keys())]
     latest = history[-1]
@@ -1140,35 +1227,142 @@ _BOFA_SEED_HISTORY = [
     {"date": "2026-11-20", "value": 7.1, "high": 7.1, "low": 7.1},
 ]
 
-_BOFA_FROM_TO_RE = re.compile(
-    r"from\s+(\d\.\d|10\.0)\s+to\s+(\d\.\d|10\.0)\b",
-    re.I,
-)
+# One decimal on the 0–10 gauge. Percentages ("9.4%") are not readings.
+# A following period is end of sentence, not another decimal place.
+_BOFA_NUM = r"(?<![\d.])((?:10\.0|[0-9]\.[0-9]))(?!\d|\s*(?:%|percent\b|pct\b))"
+_BOFA_FROM_TO_RE = re.compile(rf"\bfrom\s+{_BOFA_NUM}\s+to\s+{_BOFA_NUM}\b", re.I)
+_BOFA_TO_FROM_RE = re.compile(rf"\bto\s+{_BOFA_NUM}\s+from\s+{_BOFA_NUM}\b", re.I)
 _BOFA_VAL_RE = re.compile(
-    r"(?:fell|slipped|dropped|slid|slides|rose|rises|climbed|jumped|edged|ticked|"
-    r"moved|rebounded|surged|sank|dipped|retreated|eased|declined|increased|"
-    r"stands?|stood|sits?|sat|remained|held|hit|hits|reached|at|to|:)\s+"
-    r"(?:to\s+)?(\d\.\d|10\.0)\b",
+    rf"(?:fell|slipped|dropped|slid|slides|rose|rises|climbed|jumped|edged|ticked|"
+    rf"moved|rebounded|surged|sank|dipped|retreated|eased|declined|increased|"
+    rf"stands?|stood|sits?|sat|remained|held|hit|hits|reached|at|to|:)\s+"
+    rf"(?:to\s+)?{_BOFA_NUM}\b",
     re.I,
 )
+_BOFA_STATED_RE = re.compile(
+    rf"\b(?:is|was|reads)\s+(?:a\s+)?(?:neutral\s+|extreme\s+)?{_BOFA_NUM}\b",
+    re.I,
+)
+_BOFA_NAME_RE = re.compile(r"Bull\s*(?:&|and|-)\s*Bear\s*(?:Indicator|Gauge)", re.I)
+_BOFA_PAST_PHRASE = re.compile(
+    r"\b(?:earlier|previously|last\s+year|months?\s+ago|weeks?\s+ago|years?\s+ago|"
+    r"at\s+the\s+time|had\s+(?:hit|reached)|once\s+(?:hit|reached))\b",
+    re.I,
+)
+_BOFA_MONTHS = {
+    "january": 1, "jan": 1,
+    "february": 2, "feb": 2,
+    "march": 3, "mar": 3,
+    "april": 4, "apr": 4,
+    "june": 6, "jun": 6,
+    "july": 7, "jul": 7,
+    "august": 8, "aug": 8,
+    "september": 9, "sept": 9, "sep": 9,
+    "october": 10, "oct": 10,
+    "november": 11, "nov": 11,
+    "december": 12, "dec": 12,
+}
 
 
-def _extract_bofa_reading(text: str) -> float | None:
-    """Extract a 0.0–10.0 BofA Bull & Bear Indicator reading from headline or article text."""
+def _bofa_published_parts(published: str | None) -> tuple[int | None, int | None]:
+    if not published or len(published) < 7:
+        return None, None
+    try:
+        return int(published[:4]), int(published[5:7])
+    except ValueError:
+        return None, None
+
+
+def _bofa_number_is_historical(window: str, start: int, end: int, published: str | None) -> bool:
+    """True when the number is a past print, not the article's current reading.
+
+    On 2026-12-19 a Bing snippet's first number was the January 9.4 ("climbed
+    to 9.4 in January") and the parser dated that to the article day.
+    """
+    before = window[max(0, start - 20) : start]
+    after = window[end : end + 20]
+    local = f"{before}{window[start:end]}{after}"
+    if _BOFA_PAST_PHRASE.search(local):
+        return True
+    pub_year, pub_month = _bofa_published_parts(published)
+    for year_text in re.findall(r"\b(?:19|20)\d{2}\b", local):
+        year = int(year_text)
+        if pub_year is None or year != pub_year:
+            return True
+    low = local.lower()
+    months: set[int] = set()
+    for name, month in _BOFA_MONTHS.items():
+        if re.search(rf"\b{name}\b", low):
+            months.add(month)
+    if re.search(r"\bmay\b(?=\s+\d)", low):
+        months.add(5)
+    for month in months:
+        if pub_month is None or month != pub_month:
+            return True
+    return False
+
+
+def _bofa_window_candidates(window: str, published: str | None) -> list[tuple[int, float]]:
+    """Current-reading candidates in one post-name window, earliest first."""
+    occupied = [False] * (len(window) + 1)
+    found: list[tuple[int, float]] = []
+
+    def occupy(start: int, end: int) -> None:
+        for index in range(max(0, start), min(len(occupied), end)):
+            occupied[index] = True
+
+    def blocked(start: int, end: int) -> bool:
+        return any(occupied[index] for index in range(max(0, start), min(len(occupied), end)))
+
+    def consider(start: int, end: int, raw: str, *, historical_span: tuple[int, int] | None = None) -> None:
+        try:
+            value = round(float(raw), 1)
+        except ValueError:
+            return
+        if not 0.0 <= value <= 10.0:
+            occupy(start, end)
+            return
+        span = historical_span or (start, end)
+        if _bofa_number_is_historical(window, span[0], span[1], published):
+            occupy(start, end)
+            return
+        found.append((start, value))
+        occupy(start, end)
+
+    for match in _BOFA_FROM_TO_RE.finditer(window):
+        # "fell from 6.0 to 5.6" — the destination is the current print,
+        # unless the whole phrase is about a past month ("from 9.4 to 9.7 in August").
+        consider(match.start(2), match.end(2), match.group(2), historical_span=(match.start(2), match.end(2)))
+        occupy(match.start(), match.end())
+    for match in _BOFA_TO_FROM_RE.finditer(window):
+        if blocked(match.start(), match.end()):
+            continue
+        consider(match.start(1), match.end(1), match.group(1))
+        occupy(match.start(), match.end())
+    for regex in (_BOFA_VAL_RE, _BOFA_STATED_RE):
+        for match in regex.finditer(window):
+            if blocked(match.start(1), match.end(1)):
+                continue
+            consider(match.start(1), match.end(1), match.group(1))
+    found.sort(key=lambda item: item[0])
+    return found
+
+
+def _extract_bofa_reading(text: str, published: str | None = None) -> float | None:
+    """Current 0.0–10.0 Bull & Bear reading, skipping historical mentions.
+
+    The first number after the name is not enough. A Dec 2026 recap can lead
+    with "climbed to 9.4 in January" and only then give this week's 5.6.
+    ``published`` is the article day (YYYY-MM-DD); a month or year other than
+    that one marks the number as history.
+    """
     clean = re.sub(r"<[^>]+>", " ", html_lib.unescape(text or ""))
     clean = re.sub(r"\s+", " ", clean)
-    for match in re.finditer(r"Bull\s*(?:&|and)\s*Bear\s*(?:Indicator|Gauge)", clean, re.I):
-        window = clean[match.end() : match.end() + 95]
-        ft = _BOFA_FROM_TO_RE.search(window)
-        if ft:
-            reading = float(ft.group(2))
-            if 0.0 <= reading <= 10.0:
-                return round(reading, 1)
-        vm = _BOFA_VAL_RE.search(window)
-        if vm:
-            reading = float(vm.group(1))
-            if 0.0 <= reading <= 10.0:
-                return round(reading, 1)
+    for match in _BOFA_NAME_RE.finditer(clean):
+        window = clean[match.end() : match.end() + 280]
+        found = _bofa_window_candidates(window, published)
+        if found:
+            return found[0][1]
     return None
 
 
@@ -1178,6 +1372,13 @@ def _parse_rss_pubdate(raw_date: str) -> str | None:
     except (TypeError, ValueError):
         return None
     return pub_dt.strftime("%Y-%m-%d")
+
+
+def _remember_bofa_reading(readings: dict[str, float], ds: str, reading: float | None) -> None:
+    """Keep the first parsed print for a day. RSS lists the newest item first."""
+    if reading is None or ds in readings:
+        return
+    readings[ds] = reading
 
 
 def _bofa_google_news_readings() -> dict[str, float]:
@@ -1199,9 +1400,7 @@ def _bofa_google_news_readings() -> dict[str, float]:
         if not ds or ds < "2026-10-01":
             continue
         blob = t_m.group(1) + " " + (desc_m.group(1) if desc_m else "")
-        reading = _extract_bofa_reading(blob)
-        if reading is not None:
-            readings[ds] = reading
+        _remember_bofa_reading(readings, ds, _extract_bofa_reading(blob, published=ds))
     return readings
 
 
@@ -1226,16 +1425,17 @@ def _bofa_bing_news_readings() -> dict[str, float]:
         if not ds or ds < "2026-10-01":
             continue
         blob = (t_m.group(1) if t_m else "") + " " + (desc_m.group(1) if desc_m else "")
-        reading = _extract_bofa_reading(blob)
+        reading = _extract_bofa_reading(blob, published=ds)
         if reading is not None:
-            readings[ds] = reading
+            _remember_bofa_reading(readings, ds, reading)
             continue
-        if l_m:
-            raw_link = html_lib.unescape(l_m.group(1).strip())
-            qs = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
-            target = (qs.get("url") or [""])[0]
-            if target.startswith("http"):
-                article_candidates.append((ds, target))
+        if ds in readings or not l_m:
+            continue
+        raw_link = html_lib.unescape(l_m.group(1).strip())
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
+        target = (qs.get("url") or [""])[0]
+        if target.startswith("http"):
+            article_candidates.append((ds, target))
 
     article_candidates.sort(key=lambda pair: pair[0], reverse=True)
     fetched_articles = 0
@@ -1247,16 +1447,60 @@ def _bofa_bing_news_readings() -> dict[str, float]:
             body = _http_get(target, timeout=8, retries=1).decode("utf-8", "ignore")
         except Exception:
             continue
-        reading = _extract_bofa_reading(body)
-        if reading is not None:
-            readings[ds] = reading
+        _remember_bofa_reading(readings, ds, _extract_bofa_reading(body, published=ds))
     return readings
+
+
+def _apply_bofa_reading(history_map: dict[str, dict[str, Any]], ds: str, reading: float) -> str:
+    """Merge one news reading. Returns accepted, confirmed, echo, or rejected.
+
+    A new reading is not allowed to delete an older accepted point. Same-week
+    echoes stay on the earlier date. Moves above ``BOFA_MAX_STEP`` are ignored.
+    """
+    try:
+        new_day = date.fromisoformat(ds)
+        value = round(float(reading), 1)
+    except (TypeError, ValueError):
+        return "rejected"
+    if not 0.0 <= value <= 10.0:
+        return "rejected"
+    baseline = sanitize_bofa_history(list(history_map.values()))
+    baseline_values = {point["date"]: float(point["value"]) for point in baseline}
+    trial = [dict(point) for point in baseline]
+    trial.append({"date": ds, "value": value, "high": value, "low": value})
+    cleaned = sanitize_bofa_history(trial)
+    cleaned_values = {point["date"]: float(point["value"]) for point in cleaned}
+    if any(existing not in cleaned_values for existing in baseline_values):
+        return "rejected"
+    if cleaned_values != baseline_values:
+        history_map.clear()
+        for point in cleaned:
+            history_map[point["date"]] = point
+    if ds in cleaned_values and ds not in baseline_values:
+        return "accepted"
+    if ds in baseline_values:
+        if bofa_step_delta(baseline_values[ds], value) <= BOFA_REVISION_TOLERANCE:
+            return "confirmed"
+        return "rejected"
+    prev_dates = [existing for existing in baseline_values if existing < ds]
+    if prev_dates:
+        prev_ds = max(prev_dates)
+        gap = (new_day - date.fromisoformat(prev_ds)).days
+        delta = bofa_step_delta(baseline_values[prev_ds], value)
+        if gap < BOFA_MIN_NEW_PRINT_DAYS and delta <= BOFA_REVISION_TOLERANCE:
+            return "echo"
+        if gap < BOFA_MIN_NEW_PRINT_DAYS or delta > BOFA_MAX_STEP:
+            return "rejected"
+    return "rejected"
 
 
 def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str, Any]:
     """Fetch latest BofA Bull & Bear Indicator via Google News RSS + Bing News RSS.
 
     Never swallows all source failures and never serves seed-only history as fresh.
+    A news number that fails the weekly sanity check does not replace the last
+    valid print. Cached history is sanitized first, so a stored 2026-12-19
+    reading of 9.4 is dropped and the series returns to 5.6.
     """
     source_errors: list[str] = []
     google_readings: dict[str, float] = {}
@@ -1276,32 +1520,52 @@ def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str,
         raise RuntimeError(f"BofA Bull & Bear sources failed ({'; '.join(source_errors)})")
 
     history_map: dict[str, dict[str, Any]] = {p["date"]: dict(p) for p in _BOFA_SEED_HISTORY}
+    cached_dates: set[str] = set()
     if prev_cached and isinstance(prev_cached.get("history"), list):
-        for p in prev_cached["history"]:
-            if p.get("date") and p.get("value") is not None:
-                history_map[p["date"]] = dict(p)
+        for point in prev_cached["history"]:
+            if isinstance(point, dict) and point.get("date") and point.get("value") is not None:
+                ds = str(point["date"])[:10]
+                history_map[ds] = dict(point)
+                cached_dates.add(ds)
+    history_map = {point["date"]: point for point in sanitize_bofa_history(list(history_map.values()))}
 
+    accepted_google: set[str] = set()
+    accepted_bing: set[str] = set()
     for ds, reading in google_readings.items():
-        history_map[ds] = {"date": ds, "value": reading, "high": reading, "low": reading}
+        outcome = _apply_bofa_reading(history_map, ds, reading)
+        if outcome in {"accepted", "confirmed"}:
+            accepted_google.add(ds)
     for ds, reading in bing_readings.items():
-        if ds not in google_readings:
-            history_map[ds] = {"date": ds, "value": reading, "high": reading, "low": reading}
+        if ds in accepted_google:
+            continue
+        if (
+            ds in google_readings
+            and ds not in accepted_google
+            and bofa_step_delta(google_readings[ds], reading) == 0
+        ):
+            continue
+        outcome = _apply_bofa_reading(history_map, ds, reading)
+        if outcome in {"accepted", "confirmed"}:
+            accepted_bing.add(ds)
 
-    history = [history_map[k] for k in sorted(history_map.keys())]
+    history = [history_map[k] for k in sorted(history_map)]
     latest = history[-1]
     prev = history[-2] if len(history) >= 2 else latest
     change = round(latest["value"] - prev["value"], 1)
     change_pct = round((change / prev["value"]) * 100.0, 2) if prev["value"] else 0.0
     vals = [p["value"] for p in history]
 
-    live_dates = set(google_readings) | set(bing_readings)
-    prev_was_live = bool(
+    prev_trusted = bool(
         prev_cached
-        and prev_cached.get("as_of") == latest["date"]
         and prev_cached.get("fallback") != "seed"
-        and prev_cached.get("status") != "error"
+        and str(prev_cached.get("status") or "") != "error"
+        and latest["date"] in cached_dates
     )
-    is_seed_only = latest["date"] not in live_dates and not prev_was_live
+    is_seed_only = (
+        latest["date"] not in accepted_google
+        and latest["date"] not in accepted_bing
+        and not prev_trusted
+    )
 
     try:
         age_days = (datetime.now(timezone.utc).date() - date.fromisoformat(latest["date"])).days
@@ -1313,7 +1577,7 @@ def fetch_bofa_bull_bear(prev_cached: dict[str, Any] | None = None) -> dict[str,
     if is_seed_only:
         source = "BofA Flow Show (seed fallback — no live match)"
         fallback = "seed"
-    elif latest["date"] in bing_readings and latest["date"] not in google_readings:
+    elif latest["date"] in accepted_bing and latest["date"] not in accepted_google:
         source = "BofA Global Research (Flow Show, Bing News fallback)"
         fallback = "bing_news"
     else:
