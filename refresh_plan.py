@@ -36,6 +36,13 @@ PRIOR_CLOSE_SLACK = timedelta(minutes=45)
 WINDOW_RETRY_GAP = timedelta(minutes=20)
 CATCHUP_GAP = timedelta(hours=2)
 JMIC_CHECK_GAP = timedelta(hours=12)
+# BofA Bull & Bear is a weekly Flow Show print. A second news headline inside
+# this window is the same print (Dec 6 → Dec 11 was 5 days, so 4 still separates
+# those weeks). A one-step move above 2.0 is not a print: the Dec 19 Bing
+# snippet jumped from 5.6 to 9.4.
+BOFA_MIN_NEW_PRINT_DAYS = 4
+BOFA_REVISION_TOLERANCE = 0.3
+BOFA_MAX_STEP = 2.0
 
 # NYSE full closures. Globex is also treated as shut on these dates for the
 # *scheduled* snapshot; the page button still requests a quote.
@@ -906,11 +913,110 @@ def _globex_open_grace_holds(
     return True
 
 
+def bofa_step_delta(prev: float, new: float) -> float:
+    """Absolute one-decimal move between two Bull & Bear readings."""
+    return round(abs(round(float(new), 1) - round(float(prev), 1)), 1)
+
+
+def sanitize_bofa_history(history: list[Any]) -> list[dict[str, Any]]:
+    """Drop news-echo points that are not a new weekly Bull & Bear print.
+
+    Same-week headlines (under 4 days) keep the earlier date. A move inside
+    0.3 updates that print; a larger same-week move is discarded. A later
+    print more than 2.0 away from the prior accepted reading is discarded
+    too. That removes the 2026-12-19 value of 9.4 that followed 5.6 on
+    2026-12-18, and the next-day copies of 7.4 and 6.1.
+    """
+    rows: list[tuple[date, dict[str, Any]]] = []
+    for point in history or []:
+        if not isinstance(point, dict):
+            continue
+        ds = str(point.get("date") or "")[:10]
+        try:
+            day = date.fromisoformat(ds)
+            value = round(float(point["value"]), 1)
+        except (TypeError, ValueError):
+            continue
+        if not 0.0 <= value <= 10.0:
+            continue
+        kept = dict(point)
+        kept["date"] = ds
+        kept["value"] = value
+        kept["high"] = value
+        kept["low"] = value
+        rows.append((day, kept))
+    rows.sort(key=lambda item: item[0])
+
+    cleaned: list[dict[str, Any]] = []
+    for _day, point in rows:
+        if not cleaned:
+            cleaned.append(point)
+            continue
+        prev = cleaned[-1]
+        if prev["date"] == point["date"]:
+            if bofa_step_delta(prev["value"], point["value"]) <= BOFA_REVISION_TOLERANCE:
+                cleaned[-1] = point
+            continue
+        gap = (date.fromisoformat(point["date"]) - date.fromisoformat(prev["date"])).days
+        delta = bofa_step_delta(prev["value"], point["value"])
+        if gap < BOFA_MIN_NEW_PRINT_DAYS:
+            if 0 < delta <= BOFA_REVISION_TOLERANCE:
+                revised = dict(prev)
+                revised["value"] = point["value"]
+                revised["high"] = point["value"]
+                revised["low"] = point["value"]
+                cleaned[-1] = revised
+            continue
+        if delta > BOFA_MAX_STEP:
+            continue
+        cleaned.append(point)
+    return cleaned
+
+
+def bofa_metric_needs_repair(metric: dict[str, Any] | None) -> bool:
+    """True when published bofa_bb history still contains a rejected point."""
+    if not isinstance(metric, dict):
+        return False
+    history = metric.get("history")
+    if not isinstance(history, list) or not history:
+        return False
+    cleaned = sanitize_bofa_history(history)
+    if len(cleaned) != len(history):
+        return True
+    for old, new in zip(history, cleaned):
+        if not isinstance(old, dict):
+            return True
+        if str(old.get("date") or "")[:10] != new["date"]:
+            return True
+        try:
+            if bofa_step_delta(old.get("value"), new["value"]) > 0:
+                return True
+        except (TypeError, ValueError):
+            return True
+    if not cleaned:
+        return True
+    latest = cleaned[-1]
+    as_of = str(metric.get("as_of") or "")[:10]
+    if as_of and as_of != latest["date"]:
+        return True
+    try:
+        if metric.get("value") is not None and bofa_step_delta(metric.get("value"), latest["value"]) > 0:
+            return True
+    except (TypeError, ValueError):
+        return True
+    return False
+
+
 def is_due(key: str, metric: dict[str, Any] | None, now: datetime, state: dict[str, str] | None = None) -> bool:
     spec = SPECS.get(key)
     if spec is None:
         return False
     if metric is None:
+        return True
+    if key == "bofa_bb" and bofa_metric_needs_repair(metric):
+        # Pages still has the bad point. The merge workflow runs in due mode,
+        # so this has to be due even outside Thursday/Friday and inside the
+        # 2-hour catch-up gap.
         return True
     # A published error has no reading to keep. Retry on the next poll instead
     # of waiting out the 2-hour catch-up that applies to a stale-but-valid print.
