@@ -695,9 +695,24 @@ def _status_afternoon_daily(
 
 
 def _detail_tga(metric: dict[str, Any], now: datetime) -> tuple[bool, bool, str]:
-    # Daily Treasury Statement, usually late afternoon ET. By the next
-    # business morning the prior statement should exist.
-    return _detail_afternoon_daily(metric, now, 15 * 60 + 30, 20 * 60 + 30)
+    # Daily Treasury Statement for session D is published by 16:00 ET on the
+    # next business day. A Monday 09:00 ET clock therefore still expects
+    # Thursday's TGA, not Friday's. Keep a 30-minute grace after 16:00 so a
+    # just-posted file is not marked stale before the next poll can fetch it.
+    et = to_et(now)
+    as_of = str(metric.get("as_of") or "")[:10]
+    day = et.date()
+    posted_today = is_trading_day(day) and (et.hour, et.minute) >= (16, 30)
+    if posted_today:
+        guaranteed_day = previous_trading_day(day)
+    else:
+        last_publish_day = previous_trading_day(day) if is_trading_day(day) else latest_trading_day(day)
+        guaranteed_day = previous_trading_day(last_publish_day)
+    guaranteed = guaranteed_day.isoformat()
+    behind = as_of < guaranteed
+    needed = previous_trading_day(day) if is_trading_day(day) else guaranteed_day
+    in_window = _window(et, 15 * 60 + 30, 20 * 60 + 30, needed, as_of)
+    return behind, in_window, guaranteed
 
 
 def _status_tga(metric: dict[str, Any], now: datetime) -> tuple[bool, bool]:
