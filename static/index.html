@@ -879,6 +879,28 @@ try {
     text-overflow: ellipsis;
   }
   .card-foot span:last-child { flex-shrink: 0; }
+  .asof-fresh,
+  .card-foot .asof-fresh,
+  .liq-asof.asof-fresh,
+  .liq-mini-asof .asof-fresh,
+  .jmic-meta-row .asof-fresh,
+  .stat-row .asof-fresh,
+  #insp-date.asof-fresh {
+    color: var(--neon-jade);
+    font-weight: 700;
+    text-shadow: 0 0 8px rgba(0, 255, 157, 0.42);
+  }
+  .asof-idle,
+  .card-foot .asof-idle,
+  .liq-asof.asof-idle,
+  .liq-mini-asof .asof-idle,
+  .jmic-meta-row .asof-idle,
+  .stat-row .asof-idle,
+  #insp-date.asof-idle {
+    color: var(--text-dim);
+    font-weight: 600;
+    text-shadow: none;
+  }
   .card-curve {
     font-family: var(--font-mono);
     font-size: 10px;
@@ -2110,6 +2132,27 @@ try {
   [data-theme="sumi"] .liq-mini.is-stale { border-color: #8a6230; }
   [data-theme="sumi"] .stale-asof { border-color: #8a6230; color: #7a5422; }
   [data-theme="sumi"] .card-stale-meta { color: #7a5422; }
+  [data-theme="sumi"] .asof-fresh,
+  [data-theme="sumi"] .card-foot .asof-fresh,
+  [data-theme="sumi"] .liq-asof.asof-fresh,
+  [data-theme="sumi"] .liq-mini-asof .asof-fresh,
+  [data-theme="sumi"] .jmic-meta-row .asof-fresh,
+  [data-theme="sumi"] .stat-row .asof-fresh,
+  [data-theme="sumi"] #insp-date.asof-fresh {
+    color: #146b45;
+    font-weight: 700;
+    text-shadow: none;
+  }
+  [data-theme="sumi"] .asof-idle,
+  [data-theme="sumi"] .card-foot .asof-idle,
+  [data-theme="sumi"] .liq-asof.asof-idle,
+  [data-theme="sumi"] .liq-mini-asof .asof-idle,
+  [data-theme="sumi"] .jmic-meta-row .asof-idle,
+  [data-theme="sumi"] .stat-row .asof-idle,
+  [data-theme="sumi"] #insp-date.asof-idle {
+    color: var(--text-dim);
+    text-shadow: none;
+  }
   [data-theme="sumi"] .stale-banner {
     background: rgba(138, 98, 48, 0.08);
     border-color: #8a6230;
@@ -3818,6 +3861,7 @@ let isStaticMode = false;
 let refreshBusy = false;
 const LIVE_OVERLAY_KEY = "edo-macro-live-overlay";
 const liveOverlay = {};
+const liveRefreshFailedKeys = new Set();
 
 // Mirrors refresh_plan.SPECS. Old data.json files do not carry these fields yet.
 const LIVE_FALLBACK = {
@@ -3995,6 +4039,39 @@ function metricHasFetchError(m) {
 
 function metricIsWarn(m) {
   return metricIsStale(m) || metricHasFetchError(m);
+}
+
+function metricAsOfDate(m) {
+  if (!m) return "";
+  return m.data_date || m.as_of || "";
+}
+
+function metricAsOfIsFresh(m, key) {
+  if (!m) return false;
+  if (!metricAsOfDate(m)) return false;
+  if (metricIsWarn(m)) return false;
+  if (m.status && m.status !== "ok") return false;
+  if (key && liveRefreshFailedKeys.has(key)) return false;
+  return true;
+}
+
+function metricAsOfHtml(m, key, dateText) {
+  const date = dateText != null ? String(dateText) : metricAsOfDate(m);
+  if (metricIsWarn(m)) {
+    return `<span class="stale-asof" title="${esc(metricWarnTooltip(m))}">${esc(metricWarnLabel(m))} ${esc(date)}</span>`;
+  }
+  const cls = metricAsOfIsFresh(m, key) ? "asof-fresh" : "asof-idle";
+  return `<span class="${cls}">${esc(date)}</span>`;
+}
+
+function paintAsOfEl(el, m, key, extraWarn) {
+  if (!el) return;
+  el.classList.remove("asof-fresh", "asof-idle");
+  if (extraWarn || metricIsWarn(m) || !metricAsOfIsFresh(m, key)) {
+    el.classList.add("asof-idle");
+    return;
+  }
+  el.classList.add("asof-fresh");
 }
 
 function metricWarnLabel(m) {
@@ -4298,6 +4375,7 @@ async function refreshLiveQuotes(onlyKeys) {
       m.last_ok_at = m.fetched_at;
       delete m.fetch_error;
       if (m.freshness === "live") m.stale = false;
+      liveRefreshFailedKeys.delete(row.job.key);
       liveOverlay[row.job.key] = {
         value: m.value, prev_value: m.prev_value, change: m.change, change_pct: m.change_pct,
         as_of: m.as_of, quote_ts: m.quote_ts, fetched_at: m.fetched_at, last_ok_at: m.last_ok_at,
@@ -4307,6 +4385,7 @@ async function refreshLiveQuotes(onlyKeys) {
       overlayDirty = true;
     } else {
       failures.push(row.job.key);
+      liveRefreshFailedKeys.add(row.job.key);
       transports.add((row.error && row.error.transport) || "gold-api.com");
     }
   }
@@ -4314,6 +4393,7 @@ async function refreshLiveQuotes(onlyKeys) {
   const metas = yahooResult.metas;
   if (yahooResult.error || !metas) {
     failures.push(...yahooKeys);
+    for (const key of yahooKeys) liveRefreshFailedKeys.add(key);
     if (yahooKeys.length) {
       transports.add((yahooResult.error && yahooResult.error.transport) || "Yahoo proxy");
     }
@@ -4351,6 +4431,7 @@ async function refreshLiveQuotes(onlyKeys) {
         m.last_ok_at = m.fetched_at;
         delete m.fetch_error;
         if (m.freshness === "live") m.stale = false;
+        liveRefreshFailedKeys.delete(key);
         liveOverlay[key] = {
           value: m.value, prev_value: m.prev_value, change: m.change, change_pct: m.change_pct,
           as_of: m.as_of, quote_ts: m.quote_ts, fetched_at: m.fetched_at, last_ok_at: m.last_ok_at,
@@ -4364,6 +4445,7 @@ async function refreshLiveQuotes(onlyKeys) {
         overlayDirty = true;
       } catch (err) {
         failures.push(key);
+        liveRefreshFailedKeys.add(key);
         transports.add("Yahoo spark");
       }
     }
@@ -4379,6 +4461,7 @@ async function refreshLiveQuotes(onlyKeys) {
 
 function applySnapshot(payload, nextTs) {
   const overlay = liveOverlay;
+  liveRefreshFailedKeys.clear();
   appData = payload;
   if (appData && appData.metrics) {
     for (const [key, patch] of Object.entries(overlay)) {
@@ -4627,7 +4710,7 @@ function buildLiqSummaryCard() {
       <span>${esc(t("liqExpand"))}</span>
       <span>${summaryWarn
         ? `<span class="stale-asof" title="${esc(metricWarnTooltip(m))}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>`
-        : esc(m.as_of || "")}</span>
+        : metricAsOfHtml(m, "liq_score")}</span>
     </div>
   `;
   return card;
@@ -4652,7 +4735,9 @@ function renderLiquidityPanel() {
   document.getElementById("liq-net").textContent = net && net.value != null
     ? `${t("liqNet")} ${liqReading(net)} · ${metricSub(net) || ""}`
     : "";
-  document.getElementById("liq-asof").textContent = `${m.as_of || ""}${net && net.as_of && net.as_of !== m.as_of ? " · " + net.as_of : ""}`;
+  const liqAsof = document.getElementById("liq-asof");
+  liqAsof.textContent = `${m.as_of || ""}${net && net.as_of && net.as_of !== m.as_of ? " · " + net.as_of : ""}`;
+  paintAsOfEl(liqAsof, m, "liq_score", metricIsWarn(net));
   const closeBtn = document.getElementById("liq-close");
   if (closeBtn) closeBtn.textContent = t("liqClose");
 
@@ -4715,7 +4800,7 @@ function renderLiquidityPanel() {
       <canvas class="sparkline-canvas" id="spark-panel-${key}"></canvas>
       <div class="liq-mini-asof">${miniWarn
         ? `<span class="stale-asof" title="${esc(metricWarnTooltip(src))}">${esc(metricWarnLabel(src))} ${esc(src.as_of || "")}</span>`
-        : esc(src.as_of || "")}</div>
+        : metricAsOfHtml(src, key)}</div>
     `;
     minis.appendChild(btn);
   }
@@ -4899,7 +4984,9 @@ function renderInspector() {
     : freshKind === "last_close" ? t("badgeClose")
     : (freshSpec.cadence === "weekly" ? t("badgeWeekly") : freshSpec.cadence === "monthly" ? t("badgeMonthly") : t("badgeDaily"));
   const freshWhen = m.quote_ts ? ` · ${fmtDual(m.quote_ts)}` : "";
-  document.getElementById("insp-date").textContent = `${freshLabel} ${m.as_of || "--"}${freshWhen}`;
+  const inspDate = document.getElementById("insp-date");
+  inspDate.textContent = `${freshLabel} ${m.as_of || "--"}${freshWhen}`;
+  paintAsOfEl(inspDate, m, selectedKey);
   document.getElementById("insp-src").textContent = m.source || "--";
 
   const span = (m.high_period - m.low_period) || 1;
@@ -5255,9 +5342,7 @@ function buildGexSummaryCard(m) {
     ${staleMeta}
     <div class="card-foot">
       <span>${esc(t("liqExpand"))}</span>
-      <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge("dealer_gex", m)}${isWarn
-        ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(dataDate)}</span>`
-        : `<span>${esc(dataDate)}</span>`}</span>
+      <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge("dealer_gex", m)}${metricAsOfHtml(m, "dealer_gex", dataDate)}</span>
     </div>
   `;
   return card;
@@ -5319,9 +5404,7 @@ function buildBreadthSummaryCard(m) {
     ${staleMeta}
     <div class="card-foot">
       <span>${esc(t("liqExpand"))}</span>
-      <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge("spx_breadth_50", m)}${isWarn
-        ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(dataDate)}</span>`
-        : `<span>${esc(dataDate)}</span>`}</span>
+      <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge("spx_breadth_50", m)}${metricAsOfHtml(m, "spx_breadth_50", dataDate)}</span>
     </div>
   `;
   return card;
@@ -5388,7 +5471,7 @@ function renderGexPanel() {
           <div class="jmic-meta-row">
             <span class="gex-regime-pill" style="--pill-color:${m.regime === "negative" ? "#ff2a85" : "#00ff9d"}">${esc(regime)}</span>
             <span>${esc(m.source || "Cboe Delayed Options")}</span>
-            <span>${esc(dataDate)}${isWarn ? ` · ${esc(metricWarnLabel(m))}` : ""}</span>
+            <span>${metricAsOfHtml(m, "dealer_gex", dataDate)}</span>
           </div>
         </div>
       </div>
@@ -5580,7 +5663,6 @@ function renderBreadthPanel() {
     closeBreadthPanel();
     return;
   }
-  const isWarn = metricIsWarn(m);
   if (m.status === "error" || m.value == null) {
     const errMsg = (m.fetch_error && m.fetch_error.msg) || m.error || t("unreachable");
     shell.innerHTML = `
@@ -5617,7 +5699,7 @@ function renderBreadthPanel() {
           <div class="jmic-meta-row">
             <span class="breadth-band-pill" style="--pill-color:${chartInk(m.color || "#00f5ff")}">${esc(band)}</span>
             <span>${esc(m.source || "Yahoo Finance / S&P 500 Constituents")}</span>
-            <span>${esc(dataDate)}${isWarn ? ` · ${esc(metricWarnLabel(m))}` : ""}</span>
+            <span>${metricAsOfHtml(m, "spx_breadth_50", dataDate)}</span>
           </div>
         </div>
       </div>
@@ -6074,9 +6156,7 @@ function buildJmicSummaryCard(m) {
     ${extraLine}
     <div class="card-foot">
       <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%" title="${esc(footLeft)}">${esc(footLeft)}</span>
-      <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge("jmic", m)}${isWarn
-        ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>`
-        : `<span>${esc(m.as_of || "")}</span>`}</span>
+      <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge("jmic", m)}${metricAsOfHtml(m, "jmic")}</span>
     </div>
   `;
   return card;
@@ -6230,7 +6310,7 @@ function renderJmicPanel() {
         <div class="card-seal">${esc(m.kanji || "海")}</div>
         <div style="min-width:0">
           <div class="card-title-zh">${esc(metricName(m))}</div>
-          <div class="card-title-en">${esc(metricNameAlt(m))} · Update #${esc(m.update_number || "?")} · ${esc(m.as_of || "")}</div>
+          <div class="card-title-en">${esc(metricNameAlt(m))} · Update #${esc(m.update_number || "?")} · ${metricAsOfHtml(m, "jmic")}</div>
         </div>
       </div>
       <button type="button" class="liq-close" id="jmic-close" onclick="closeJmicPanel()">${esc(t("liqClose"))}</button>
@@ -6242,7 +6322,7 @@ function renderJmicPanel() {
       ${m.pdf_url ? `<a class="jmic-pill" href="${esc(m.pdf_url)}" target="_blank" rel="noopener noreferrer">Update #${esc(m.update_number)} PDF ↗</a>` : ""}
       <a class="jmic-pill" href="${esc(m.page_url || "https://www.ukmto.org/partner-products/jmic-products")}" target="_blank" rel="noopener noreferrer">UKMTO ↗</a>
       ${freshnessBadge("jmic", m)}
-      ${isWarn ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>` : ""}
+      ${metricAsOfHtml(m, "jmic")}
     </div>
     ${adHocHtml ? `<div class="jmic-meta-row">${adHocHtml}</div>` : ""}
     ${turningBannerHtml}
@@ -6426,9 +6506,7 @@ function renderCards() {
       ${staleMetaHtml}
       <div class="card-foot">
         <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74%" title="${esc(subText)}">${esc(subText)}</span>
-        <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge(key, m)}${isWarn
-          ? `<span class="stale-asof" title="${esc(warnTip)}">${esc(metricWarnLabel(m))} ${esc(m.as_of || "")}</span>`
-          : `<span>${esc(m.as_of || "")}</span>`}</span>
+        <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${freshnessBadge(key, m)}${metricAsOfHtml(m, key)}</span>
       </div>
     `;
     cardMap.set(key, card);
