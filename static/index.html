@@ -629,6 +629,9 @@ try {
     flex-direction: column;
     justify-content: space-between;
     touch-action: manipulation;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
   .metric-card .card-hold-progress {
     position: absolute;
@@ -655,12 +658,24 @@ try {
   .metric-card.is-hold-armed {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--card-color, #00f5ff) 45%, transparent),
                 0 8px 22px rgba(0, 0, 0, 0.35);
+    touch-action: none;
   }
   .metric-card.is-drag-source {
     opacity: 0.22;
     transform: none !important;
     box-shadow: none !important;
     pointer-events: none;
+  }
+  body.is-layout-editing .metric-card {
+    touch-action: none;
+    animation: cardEditJiggle 0.32s ease-in-out infinite;
+  }
+  body.is-layout-editing .metric-card.card-drag-ghost {
+    animation: none;
+  }
+  @keyframes cardEditJiggle {
+    0%, 100% { transform: rotate(-0.35deg); }
+    50% { transform: rotate(0.35deg); }
   }
   .card-drop-slot {
     border: 1.5px dashed color-mix(in srgb, var(--neon-cyan) 55%, transparent);
@@ -679,14 +694,35 @@ try {
     cursor: grabbing;
     transition: none !important;
     will-change: transform;
+    touch-action: none;
   }
   body.is-card-reordering {
     cursor: grabbing !important;
     user-select: none !important;
     -webkit-user-select: none !important;
+    touch-action: none;
   }
   body.is-card-reordering .metric-card {
     cursor: grabbing;
+    touch-action: none;
+  }
+  body.is-layout-editing {
+    user-select: none !important;
+    -webkit-user-select: none !important;
+  }
+  .layout-edit-hint {
+    display: none;
+    margin: 0 0 10px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 184, 0, 0.45);
+    background: rgba(255, 184, 0, 0.1);
+    color: var(--neon-gold);
+    font-size: 12px;
+    letter-spacing: 0.3px;
+  }
+  body.is-layout-editing .layout-edit-hint {
+    display: block;
   }
   .metric-card::before, .metric-card::after {
     content: "";
@@ -1529,6 +1565,32 @@ try {
   }
   .modal-backdrop.open {
     display: flex;
+  }
+  .modal-backdrop.is-swiping .modal-shell,
+  .modal-backdrop.is-swiping .liq-panel-shell,
+  .modal-backdrop.is-swiping .jmic-panel-shell,
+  .modal-backdrop.is-swiping .gex-panel-shell,
+  .modal-backdrop.is-swiping .breadth-panel-shell {
+    transition: none !important;
+    animation: none !important;
+    transform: translate3d(var(--swipe-x, 0px), 0, 0);
+  }
+  .modal-backdrop.is-swipe-closing .modal-shell,
+  .modal-backdrop.is-swipe-closing .liq-panel-shell,
+  .modal-backdrop.is-swipe-closing .jmic-panel-shell,
+  .modal-backdrop.is-swipe-closing .gex-panel-shell,
+  .modal-backdrop.is-swipe-closing .breadth-panel-shell {
+    transition: transform 0.18s ease-out, opacity 0.18s ease-out !important;
+    animation: none !important;
+    transform: translate3d(-108%, 0, 0);
+    opacity: 0.35;
+  }
+  .modal-shell,
+  .liq-panel-shell,
+  .jmic-panel-shell,
+  .gex-panel-shell,
+  .breadth-panel-shell {
+    touch-action: pan-y;
   }
   @keyframes fadeIn {
     from { opacity: 0; }
@@ -2800,6 +2862,7 @@ try {
       <button class="tab-btn" data-i18n="cmpAaii" onclick="openCompareModal('aaii')">AAII 多空曲線</button>
     </div>
   </div>
+  <div class="layout-edit-hint" id="layout-edit-hint" data-i18n="layoutEditHint">拖曳調整排版，點空白處完成</div>
   <section class="cards-grid" id="cards-grid"></section>
 
   <footer class="footer-bar">
@@ -3065,7 +3128,8 @@ const UI = {
     breadthCurve: "% Above 50DMA vs S&P 500",
     breadthDiv: "背離：指數近高但廣度偏弱",
     resetLayout: "重置排版",
-    resetLayoutTitle: "還原預設卡片順序"
+    resetLayoutTitle: "還原預設卡片順序",
+    layoutEditHint: "拖曳調整排版，點空白處完成"
   },
   en: {
     docTitle: "Market Indicators // MACRO TERMINAL",
@@ -3197,7 +3261,8 @@ const UI = {
     breadthCurve: "% Above 50DMA vs S&P 500",
     breadthDiv: "Divergence: index near highs while breadth is weak",
     resetLayout: "Reset Layout",
-    resetLayoutTitle: "Restore default card order"
+    resetLayoutTitle: "Restore default card order",
+    layoutEditHint: "Drag to rearrange, tap empty space when done"
   }
 };
 
@@ -3589,6 +3654,7 @@ function syncResetLayoutControl() {
 
 function resetCardLayout() {
   cancelCardDrag(true);
+  exitCardLayoutEdit(true);
   try { localStorage.removeItem(LAYOUT_STORAGE_KEY); } catch (e) {}
   syncResetLayoutControl();
   if (appData) renderCards();
@@ -3615,12 +3681,42 @@ function persistVisibleCardOrder() {
 
 let cardDragState = null;
 let suppressCardClickUntil = 0;
+let cardLayoutEditing = false;
+
+function setCardTouchLock(card, locked) {
+  if (!card) return;
+  card.style.touchAction = locked ? "none" : "";
+}
+
+function enterCardLayoutEdit() {
+  cardLayoutEditing = true;
+  document.body.classList.add("is-layout-editing");
+}
+
+function exitCardLayoutEdit(force) {
+  if (!force && cardDragState && cardDragState.active) return;
+  cardLayoutEditing = false;
+  document.body.classList.remove("is-layout-editing");
+  document.querySelectorAll("#cards-grid .metric-card").forEach(card => setCardTouchLock(card, false));
+}
+
+function clearCardGhostStyles(card) {
+  if (!card) return;
+  card.classList.remove("card-drag-ghost", "is-drag-source", "is-hold-armed");
+  card.style.width = "";
+  card.style.height = "";
+  card.style.left = "";
+  card.style.top = "";
+  card.style.transform = "";
+  if (!cardLayoutEditing) card.style.touchAction = "";
+}
 
 function clearCardHoldVisual(card) {
   if (!card) return;
   card.classList.remove("is-hold-armed");
   const bar = card.querySelector(".card-hold-progress");
   if (bar) bar.remove();
+  if (!cardLayoutEditing) setCardTouchLock(card, false);
 }
 
 function armCardHoldVisual(card) {
@@ -3630,14 +3726,47 @@ function armCardHoldVisual(card) {
   bar.setAttribute("aria-hidden", "true");
   card.appendChild(bar);
   card.classList.add("is-hold-armed");
+  setCardTouchLock(card, true);
+}
+
+function releaseCardPointer(state) {
+  if (!state || !state.captureEl || state.pointerId == null) return;
+  try { state.captureEl.releasePointerCapture(state.pointerId); } catch (e) {}
+}
+
+function restoreDraggedCard(state, toOrigin) {
+  if (!state || !state.card) return;
+  const card = state.card;
+  if (toOrigin && state.originParent) {
+    if (state.placeholder && state.placeholder.parentNode) state.placeholder.remove();
+    if (state.originNext && state.originNext.parentNode === state.originParent) {
+      state.originParent.insertBefore(card, state.originNext);
+    } else {
+      state.originParent.appendChild(card);
+    }
+  } else if (state.placeholder && state.placeholder.parentNode) {
+    state.placeholder.replaceWith(card);
+  } else if (state.originParent) {
+    state.originParent.appendChild(card);
+  } else if (!card.parentNode) {
+    const grid = document.getElementById("cards-grid");
+    if (grid) grid.appendChild(card);
+  }
+  clearCardGhostStyles(card);
 }
 
 function cleanupCardDragDom() {
   document.body.classList.remove("is-card-reordering");
-  document.querySelectorAll(".card-drag-ghost").forEach(el => el.remove());
   document.querySelectorAll(".card-drop-slot").forEach(el => el.remove());
   document.querySelectorAll(".metric-card.is-drag-source").forEach(el => {
     el.classList.remove("is-drag-source");
+  });
+  document.querySelectorAll(".metric-card.card-drag-ghost").forEach(el => {
+    clearCardGhostStyles(el);
+    if (el.parentNode === document.body) {
+      const grid = document.getElementById("cards-grid");
+      if (grid) grid.appendChild(el);
+    }
   });
   document.querySelectorAll(".metric-card.is-hold-armed").forEach(clearCardHoldVisual);
 }
@@ -3651,29 +3780,17 @@ function cancelCardDrag(restore) {
   }
   if (state.feedbackTimer) clearTimeout(state.feedbackTimer);
   if (state.holdTimer) clearTimeout(state.holdTimer);
-  if (state.active && state.card) {
-    if (restore && state.originParent) {
-      if (state.placeholder && state.placeholder.parentNode) state.placeholder.remove();
-      state.originParent.insertBefore(state.card, state.originNext);
-    } else if (state.placeholder && state.placeholder.parentNode) {
-      state.placeholder.replaceWith(state.card);
-    } else if (state.originParent) {
-      state.originParent.appendChild(state.card);
-    }
-  }
-  if (state.ghost && state.ghost.parentNode) state.ghost.remove();
-  if (state.card) {
-    state.card.classList.remove("is-drag-source");
-    clearCardHoldVisual(state.card);
-  }
+  releaseCardPointer(state);
+  if (state.active && state.card) restoreDraggedCard(state, Boolean(restore));
+  else if (state.card) clearCardHoldVisual(state.card);
   cleanupCardDragDom();
 }
 
 function moveCardDragGhost(state, clientX, clientY) {
-  if (!state.ghost) return;
+  if (!state.card) return;
   const x = clientX - state.offsetX;
   const y = clientY - state.offsetY;
-  state.ghost.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.04)`;
+  state.card.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.04)`;
 }
 
 function reorderCardPlaceholder(clientX, clientY) {
@@ -3705,32 +3822,29 @@ function activateCardDrag(state) {
   if (!state || state.active || !state.card) return;
   const card = state.card;
   const grid = card.parentElement;
-  if (!grid) return;
+  if (!grid || grid.id !== "cards-grid") return;
   const rect = card.getBoundingClientRect();
   clearCardHoldVisual(card);
+  enterCardLayoutEdit();
   const placeholder = document.createElement("div");
   placeholder.className = "card-drop-slot";
   placeholder.style.height = rect.height + "px";
   placeholder.setAttribute("aria-hidden", "true");
-  const ghost = card.cloneNode(true);
-  ghost.classList.add("card-drag-ghost");
-  ghost.classList.remove("is-hold-armed", "is-drag-source");
-  ghost.querySelectorAll(".card-hold-progress").forEach(el => el.remove());
-  ghost.style.width = rect.width + "px";
-  ghost.style.height = rect.height + "px";
-  ghost.style.left = "0px";
-  ghost.style.top = "0px";
-  ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) scale(1.04)`;
-  document.body.appendChild(ghost);
   state.originParent = grid;
   state.originNext = card.nextSibling;
   grid.insertBefore(placeholder, card);
-  card.remove();
-  card.classList.add("is-drag-source");
+  card.classList.add("card-drag-ghost");
+  card.style.width = rect.width + "px";
+  card.style.height = rect.height + "px";
+  card.style.left = "0px";
+  card.style.top = "0px";
+  card.style.touchAction = "none";
+  card.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) scale(1.04)`;
+  document.body.appendChild(card);
   state.placeholder = placeholder;
-  state.ghost = ghost;
-  state.offsetX = state.startX - rect.left;
-  state.offsetY = state.startY - rect.top;
+  state.ghost = card;
+  state.offsetX = (state.lastX || state.startX) - rect.left;
+  state.offsetY = (state.lastY || state.startY) - rect.top;
   state.active = true;
   state.moved = true;
   document.body.classList.add("is-card-reordering");
@@ -3745,18 +3859,22 @@ function endCardDrag(commit) {
   if (didDrag && commit) {
     if (state.feedbackTimer) clearTimeout(state.feedbackTimer);
     if (state.holdTimer) clearTimeout(state.holdTimer);
-    if (state.placeholder && state.card) state.placeholder.replaceWith(state.card);
-    else if (state.card && state.originParent) state.originParent.appendChild(state.card);
-    if (state.card) state.card.classList.remove("is-drag-source");
-    if (state.ghost) state.ghost.remove();
+    releaseCardPointer(state);
+    restoreDraggedCard(state, false);
     cardDragState = null;
     cleanupCardDragDom();
     persistVisibleCardOrder();
     suppressCardClickUntil = performance.now() + 450;
+    if (state.pointerType === "mouse") exitCardLayoutEdit(true);
+    else enterCardLayoutEdit();
     return;
   }
   cancelCardDrag(true);
   if (didDrag) suppressCardClickUntil = performance.now() + 450;
+}
+
+function cardHoldMoveLimit(state) {
+  return state && (state.pointerType === "touch" || state.pointerType === "pen") ? 14 : CARD_HOLD_MOVE_PX;
 }
 
 function onCardPointerDown(e) {
@@ -3772,6 +3890,7 @@ function onCardPointerDown(e) {
   const state = {
     card,
     pointerId: e.pointerId,
+    pointerType: e.pointerType || "mouse",
     startX,
     startY,
     lastX: startX,
@@ -3785,9 +3904,18 @@ function onCardPointerDown(e) {
     originParent: null,
     originNext: null,
     offsetX: 0,
-    offsetY: 0
+    offsetY: 0,
+    captureEl: card,
+    pointerCancelled: false
   };
   cardDragState = state;
+  try { card.setPointerCapture(e.pointerId); } catch (err) {}
+  if (cardLayoutEditing) {
+    setCardTouchLock(card, true);
+    activateCardDrag(state);
+    if (e.cancelable) e.preventDefault();
+    return;
+  }
   state.feedbackTimer = setTimeout(() => {
     if (cardDragState !== state || state.active) return;
     armCardHoldVisual(card);
@@ -3798,29 +3926,39 @@ function onCardPointerDown(e) {
   }, CARD_HOLD_MS);
 }
 
+function updateActiveCardDrag(clientX, clientY, ev) {
+  const state = cardDragState;
+  if (!state || !state.active) return;
+  state.lastX = clientX;
+  state.lastY = clientY;
+  if (ev && ev.cancelable) ev.preventDefault();
+  moveCardDragGhost(state, clientX, clientY);
+  reorderCardPlaceholder(clientX, clientY);
+}
+
 function onCardPointerMove(e) {
   const state = cardDragState;
-  if (!state || state.pointerId !== e.pointerId) return;
+  if (!state) return;
+  if (state.pointerId !== e.pointerId && !state.pointerCancelled) return;
   state.lastX = e.clientX;
   state.lastY = e.clientY;
   const dx = e.clientX - state.startX;
   const dy = e.clientY - state.startY;
   if (!state.active) {
-    if (Math.hypot(dx, dy) > CARD_HOLD_MOVE_PX) {
+    if (Math.hypot(dx, dy) > cardHoldMoveLimit(state)) {
       cancelCardDrag(false);
     }
     return;
   }
-  e.preventDefault();
-  moveCardDragGhost(state, e.clientX, e.clientY);
-  reorderCardPlaceholder(e.clientX, e.clientY);
+  updateActiveCardDrag(e.clientX, e.clientY, e);
 }
 
 function onCardPointerUp(e) {
   const state = cardDragState;
-  if (!state || state.pointerId !== e.pointerId) return;
+  if (!state) return;
+  if (e && state.pointerId !== e.pointerId && !state.pointerCancelled) return;
   if (state.active) {
-    e.preventDefault();
+    if (e && e.cancelable) e.preventDefault();
     endCardDrag(true);
   } else {
     cancelCardDrag(false);
@@ -3830,14 +3968,56 @@ function onCardPointerUp(e) {
 function onCardPointerCancel(e) {
   const state = cardDragState;
   if (!state || (e && state.pointerId !== e.pointerId)) return;
-  cancelCardDrag(true);
+  if (state.active) {
+    // Mobile browsers cancel the pointer stream when a drag starts. Keep going
+    // from touch events instead of snapping the board back to the locked layout.
+    state.pointerCancelled = true;
+    return;
+  }
+  cancelCardDrag(false);
+}
+
+function onCardTouchMove(e) {
+  const state = cardDragState;
+  if (!state) return;
+  const armed = state.card && state.card.classList.contains("is-hold-armed");
+  if (!state.active && !armed && !cardLayoutEditing) return;
+  if (e.cancelable) e.preventDefault();
+  if (!state.active) return;
+  const touch = e.touches && e.touches[0];
+  if (!touch) return;
+  updateActiveCardDrag(touch.clientX, touch.clientY, e);
+}
+
+function onCardTouchEnd() {
+  const state = cardDragState;
+  if (!state) return;
+  if (state.active) endCardDrag(true);
+  else cancelCardDrag(false);
 }
 
 document.addEventListener("pointerdown", onCardPointerDown, true);
-document.addEventListener("pointermove", onCardPointerMove, true);
+document.addEventListener("pointermove", onCardPointerMove, { capture: true, passive: false });
 document.addEventListener("pointerup", onCardPointerUp, true);
 document.addEventListener("pointercancel", onCardPointerCancel, true);
+document.addEventListener("touchmove", onCardTouchMove, { capture: true, passive: false });
+document.addEventListener("touchend", onCardTouchEnd, true);
+document.addEventListener("touchcancel", onCardTouchEnd, true);
+document.addEventListener("contextmenu", e => {
+  if (cardDragState || cardLayoutEditing) e.preventDefault();
+}, true);
 document.addEventListener("click", e => {
+  if (cardLayoutEditing) {
+    const card = e.target.closest && e.target.closest("#cards-grid .metric-card");
+    const resetBtn = e.target.closest && e.target.closest("#btn-reset-layout");
+    if (card) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (!resetBtn) exitCardLayoutEdit(true);
+  }
   if (performance.now() >= suppressCardClickUntil) return;
   const card = e.target.closest && e.target.closest("#cards-grid .metric-card");
   if (!card) return;
@@ -4587,6 +4767,204 @@ function openCompareModal(mode) {
   openModal();
 }
 
+const PANEL_SWIPE_START_PX = 14;
+const PANEL_SWIPE_CLOSE_PX = 78;
+const PANEL_SWIPE_CLOSE_RATIO = 0.22;
+const PANEL_SWIPE_VELOCITY = 0.55;
+const PANEL_SWIPE_CHART_SEL = "canvas, .master-canvas-wrap, .jmic-canvas-wrap, .oil-curve-canvas-wrap, .gex-canvas-wrap, .breadth-canvas-wrap, .liq-chart-box, .sparkline-canvas";
+const PANEL_SWIPE_CLOSERS = {
+  "chart-modal": () => closeModal(),
+  "liq-panel": () => closeLiqPanel(),
+  "jmic-panel": () => closeJmicPanel(),
+  "gex-panel": () => closeGexPanel(),
+  "breadth-panel": () => closeBreadthPanel()
+};
+let panelSwipeState = null;
+
+function panelSwipeShell(backdrop) {
+  if (!backdrop) return null;
+  return backdrop.querySelector(".modal-shell, .liq-panel-shell, .jmic-panel-shell, .gex-panel-shell, .breadth-panel-shell");
+}
+
+function resetPanelSwipe(backdrop) {
+  if (!backdrop) return;
+  backdrop.classList.remove("is-swiping", "is-swipe-closing");
+  backdrop.style.removeProperty("--swipe-x");
+  const shell = panelSwipeShell(backdrop);
+  if (shell) {
+    shell.style.transform = "";
+    shell.style.transition = "";
+    shell.style.opacity = "";
+  }
+  if (panelSwipeState && panelSwipeState.backdrop === backdrop) panelSwipeState = null;
+}
+
+function topOpenBackdrop() {
+  const nodes = [...document.querySelectorAll(".modal-backdrop.open")];
+  return nodes.length ? nodes[nodes.length - 1] : null;
+}
+
+function panelHasHorizontalScroll(startEl, stopEl) {
+  let el = startEl;
+  while (el && el !== stopEl) {
+    if (el.nodeType === 1) {
+      const style = window.getComputedStyle(el);
+      const overflowX = style.overflowX;
+      if ((overflowX === "auto" || overflowX === "scroll") && el.scrollWidth > el.clientWidth + 4) return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
+function panelSwipeBlockedTarget(target, backdrop) {
+  if (!target || !target.closest) return false;
+  if (target.closest(PANEL_SWIPE_CHART_SEL)) return true;
+  return panelHasHorizontalScroll(target, backdrop);
+}
+
+function panelSwipeShouldTrack(dx, dy, minStart) {
+  const start = minStart == null ? PANEL_SWIPE_START_PX : minStart;
+  if (Math.hypot(dx, dy) < start) return "wait";
+  if (Math.abs(dy) >= Math.abs(dx)) return "vertical";
+  if (dx >= 0) return "right";
+  return "left";
+}
+
+function panelSwipeShouldClose(dx, dy, elapsedMs, width) {
+  if (dx >= 0 || Math.abs(dx) <= Math.abs(dy)) return false;
+  const dist = Math.abs(dx);
+  const threshold = Math.max(PANEL_SWIPE_CLOSE_PX, (width || 320) * PANEL_SWIPE_CLOSE_RATIO);
+  if (dist >= threshold) return true;
+  const velocity = dist / Math.max(16, elapsedMs || 16);
+  return dist >= 42 && velocity >= PANEL_SWIPE_VELOCITY;
+}
+
+function applyPanelSwipeOffset(backdrop, dx) {
+  const x = Math.min(0, dx);
+  backdrop.style.setProperty("--swipe-x", `${x}px`);
+  const shell = panelSwipeShell(backdrop);
+  if (shell) shell.style.transform = `translate3d(${x}px, 0, 0)`;
+}
+
+function beginPanelSwipe(backdrop, clientX, clientY, pointerId) {
+  panelSwipeState = {
+    backdrop,
+    pointerId,
+    startX: clientX,
+    startY: clientY,
+    lastX: clientX,
+    lastY: clientY,
+    startedAt: performance.now(),
+    locked: false,
+    blocked: false
+  };
+}
+
+function movePanelSwipe(clientX, clientY, ev) {
+  const state = panelSwipeState;
+  if (!state || state.blocked) return;
+  state.lastX = clientX;
+  state.lastY = clientY;
+  const dx = clientX - state.startX;
+  const dy = clientY - state.startY;
+  if (!state.locked) {
+    const decision = panelSwipeShouldTrack(dx, dy);
+    if (decision === "wait") return;
+    if (decision !== "left") {
+      state.blocked = true;
+      return;
+    }
+    state.locked = true;
+    state.backdrop.classList.add("is-swiping");
+  }
+  if (ev && ev.cancelable) ev.preventDefault();
+  applyPanelSwipeOffset(state.backdrop, dx);
+}
+
+function finishPanelSwipe() {
+  const state = panelSwipeState;
+  panelSwipeState = null;
+  if (!state || !state.locked) {
+    if (state) resetPanelSwipe(state.backdrop);
+    return;
+  }
+  const dx = state.lastX - state.startX;
+  const dy = state.lastY - state.startY;
+  const elapsed = performance.now() - state.startedAt;
+  const width = state.backdrop.clientWidth || window.innerWidth;
+  const closer = PANEL_SWIPE_CLOSERS[state.backdrop.id];
+  if (panelSwipeShouldClose(dx, dy, elapsed, width) && closer) {
+    state.backdrop.classList.remove("is-swiping");
+    state.backdrop.classList.add("is-swipe-closing");
+    window.setTimeout(() => {
+      closer();
+    }, 160);
+    return;
+  }
+  const shell = panelSwipeShell(state.backdrop);
+  state.backdrop.classList.remove("is-swiping");
+  if (shell) {
+    shell.style.transition = "transform 0.18s ease-out";
+    shell.style.transform = "translate3d(0, 0, 0)";
+    window.setTimeout(() => resetPanelSwipe(state.backdrop), 180);
+  } else {
+    resetPanelSwipe(state.backdrop);
+  }
+}
+
+function onPanelSwipePointerDown(e) {
+  if (e.pointerType === "mouse") return;
+  if (cardDragState || cardLayoutEditing) return;
+  const backdrop = topOpenBackdrop();
+  if (!backdrop || !backdrop.contains(e.target)) return;
+  if (panelSwipeBlockedTarget(e.target, backdrop)) return;
+  beginPanelSwipe(backdrop, e.clientX, e.clientY, e.pointerId);
+}
+
+function onPanelSwipePointerMove(e) {
+  const state = panelSwipeState;
+  if (!state || (state.pointerId != null && e.pointerId !== state.pointerId)) return;
+  movePanelSwipe(e.clientX, e.clientY, e);
+}
+
+function onPanelSwipePointerUp(e) {
+  const state = panelSwipeState;
+  if (!state || (state.pointerId != null && e.pointerId !== state.pointerId)) return;
+  finishPanelSwipe();
+}
+
+function onPanelSwipeTouchStart(e) {
+  if (panelSwipeState || cardDragState || cardLayoutEditing) return;
+  if (!e.touches || e.touches.length !== 1) return;
+  const backdrop = topOpenBackdrop();
+  if (!backdrop || !backdrop.contains(e.target)) return;
+  if (panelSwipeBlockedTarget(e.target, backdrop)) return;
+  const touch = e.touches[0];
+  beginPanelSwipe(backdrop, touch.clientX, touch.clientY, null);
+}
+
+function onPanelSwipeTouchMove(e) {
+  if (!panelSwipeState || panelSwipeState.pointerId != null) return;
+  const touch = e.touches && e.touches[0];
+  if (!touch) return;
+  movePanelSwipe(touch.clientX, touch.clientY, e);
+}
+
+function onPanelSwipeTouchEnd() {
+  if (!panelSwipeState || panelSwipeState.pointerId != null) return;
+  finishPanelSwipe();
+}
+
+document.addEventListener("pointerdown", onPanelSwipePointerDown, true);
+document.addEventListener("pointermove", onPanelSwipePointerMove, { capture: true, passive: false });
+document.addEventListener("pointerup", onPanelSwipePointerUp, true);
+document.addEventListener("pointercancel", onPanelSwipePointerUp, true);
+document.addEventListener("touchstart", onPanelSwipeTouchStart, { capture: true, passive: true });
+document.addEventListener("touchmove", onPanelSwipeTouchMove, { capture: true, passive: false });
+document.addEventListener("touchend", onPanelSwipeTouchEnd, true);
+document.addEventListener("touchcancel", onPanelSwipeTouchEnd, true);
+
 function openModal() {
   modalOpen = true;
   document.getElementById("chart-modal").classList.add("open");
@@ -4599,7 +4977,9 @@ function openModal() {
 
 function closeModal() {
   modalOpen = false;
-  document.getElementById("chart-modal").classList.remove("open");
+  const modal = document.getElementById("chart-modal");
+  resetPanelSwipe(modal);
+  if (modal) modal.classList.remove("open");
   document.getElementById("chart-tooltip").style.display = "none";
   const oilPanel = document.getElementById("oil-curve-panel");
   if (oilPanel) oilPanel.classList.remove("open");
@@ -4613,6 +4993,10 @@ document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if (cardDragState) {
     cancelCardDrag(true);
+    return;
+  }
+  if (cardLayoutEditing) {
+    exitCardLayoutEdit(true);
     return;
   }
   if (modalOpen) closeModal();
@@ -4632,6 +5016,7 @@ function openLiqPanel() {
 function closeLiqPanel() {
   liqPanelOpen = false;
   const panel = document.getElementById("liq-panel");
+  resetPanelSwipe(panel);
   if (panel) panel.classList.remove("open");
 }
 
@@ -5262,6 +5647,7 @@ function openGexPanel() {
 function closeGexPanel() {
   gexPanelOpen = false;
   const panel = document.getElementById("gex-panel");
+  resetPanelSwipe(panel);
   if (panel) panel.classList.remove("open");
 }
 
@@ -5279,6 +5665,7 @@ function openBreadthPanel() {
 function closeBreadthPanel() {
   breadthPanelOpen = false;
   const panel = document.getElementById("breadth-panel");
+  resetPanelSwipe(panel);
   if (panel) panel.classList.remove("open");
 }
 
@@ -5829,6 +6216,7 @@ function openJmicPanel() {
 function closeJmicPanel() {
   jmicPanelOpen = false;
   const panel = document.getElementById("jmic-panel");
+  resetPanelSwipe(panel);
   if (panel) panel.classList.remove("open");
 }
 
