@@ -11,8 +11,9 @@ BUILD = (ROOT / "build_static.py").read_text(encoding="utf-8")
 
 
 class ThemeStaticTests(unittest.TestCase):
-    def test_service_worker_cache_is_v11(self):
-        self.assertIn("const CACHE_NAME = 'edo-macro-v11';", BUILD)
+    def test_service_worker_cache_is_v12(self):
+        self.assertIn("const CACHE_NAME = 'edo-macro-v12';", BUILD)
+        self.assertNotIn("edo-macro-v11", BUILD)
         self.assertNotIn("edo-macro-v10", BUILD)
         self.assertNotIn("edo-macro-v9", BUILD)
         self.assertNotIn("edo-macro-v8", BUILD)
@@ -47,6 +48,9 @@ class ThemeStaticTests(unittest.TestCase):
         self.assertIn("card-drop-slot", HTML)
         self.assertIn("card-drag-ghost", HTML)
         self.assertIn("card-hold-progress", HTML)
+        self.assertIn("is-layout-editing", HTML)
+        self.assertIn("pointerCancelled", HTML)
+        self.assertIn("touch-action: none", HTML)
 
     def test_gex_and_breadth_compact_panels(self):
         self.assertIn("function buildGexSummaryCard(", HTML)
